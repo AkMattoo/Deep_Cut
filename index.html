@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Cut</title>
+<meta name="description" content="A daily golf word game. Name things nobody else would: the rarer your answer, the purer your shot.">
+<meta property="og:title" content="Deep Cut"><meta property="og:description" content="A daily golf word game where the rarest answer hits the purest shot.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2316301f'/%3E%3Cpath d='M26 14v34' stroke='%23f1ede2' stroke-width='4'/%3E%3Cpath d='M26 14l18 7-18 7z' fill='%23d6c07e'/%3E%3Ccircle cx='38' cy='46' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly console golf sim, rounded glossy HUD over a believable course
+   IDEA: a TV golf broadcast of a real parkland hole, with a yardage-book minimap
+   PICTURE: the live 3D hole fills the screen: mowing stripes, raked bunkers, ponds, tree lines
+   COLOUR and TYPE: natural turf greens and sand, console blue #22a7e8 accents on white; M PLUS Rounded 1c
+   LAYOUT: full-screen stage, HUD bubbles in corners, shot controls docked at the bottom */
+:root{color-scheme:light;--wii:#22a7e8;--wiiD:#0f7fc0;--ink:#3a4450;--mute:#7b8794;--line:#d9e2ea;--red:#e5372f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#a9d3ef;color:var(--ink);font:16px/1.45 "M PLUS Rounded 1c",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:999px;padding:0 20px;font-weight:800}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd43b;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.bub{position:absolute;background:linear-gradient(#fff,#eef3f7);border:3px solid #fff;box-shadow:0 0 0 2px var(--line),0 8px 18px -8px rgba(20,60,90,.45);border-radius:22px;z-index:2}
+.hl{top:12px;left:12px;padding:8px 16px 10px}
+.hl .n{font-size:30px;font-weight:900;color:var(--wii);line-height:1}
+.hl .s{font-weight:800;font-size:14px;color:var(--mute);white-space:nowrap}
+.lie{display:inline-block;margin-top:4px;font-size:13px;font-weight:900;border-radius:99px;padding:1px 10px;background:#e3f3d9;color:#2f6b1f;white-space:nowrap}
+.lie.bad{background:#fde7d2;color:#a5521a}
+.lie.green{background:#d9f5e3;color:#147a3d}
+.hr{top:12px;right:12px;padding:8px 16px 10px;text-align:right}
+.hr .n{font-size:30px;font-weight:900;line-height:1;white-space:nowrap}
+.hr .n small{font-size:15px;color:var(--mute)}
+.hr .s{font-weight:800;font-size:14px;color:var(--mute);white-space:nowrap}
+.wind{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:4px;font-weight:900;font-size:14px;white-space:nowrap}
+.wind svg{transition:transform .4s}
+.tc{top:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px;border-radius:999px}
+.tc button{min-height:38px;padding:0 14px;background:transparent;font-size:14px;color:var(--mute);white-space:nowrap}
+.tc button[aria-pressed=true]{background:var(--wii);color:#fff}
+#tSnd,#tSet{display:flex;align-items:center;gap:6px}#tSnd svg,#tSet svg{flex:none}.loadpill{position:absolute;top:74px;left:50%;transform:translateX(-50%);z-index:2;background:rgba(15,40,60,.72);color:#fff;font-weight:800;font-size:13px;border-radius:99px;padding:5px 14px;white-space:nowrap;pointer-events:none}@media(max-width:700px){.loadpill{top:170px}}.seg{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0 14px}.seg button{background:#fff;color:var(--wiiD);box-shadow:0 0 0 2px var(--line)}.seg button[aria-pressed=true]{background:var(--wii);color:#fff;box-shadow:none}.card h3{margin:10px 0 2px;font-size:16px;font-weight:900}
+#mini{bottom:236px;left:12px;width:120px;height:190px;padding:5px;border-radius:18px}
+#mini canvas{width:100%;height:100%;border-radius:13px;display:block}
+@media(max-width:700px){.tc{top:118px}.tc button{padding:0 10px;font-size:13px}.tc .long{display:none}.hl .n,.hr .n{font-size:24px}#mini{display:none}}
+</style>
+<div id="stage">
+  <div class="bub hl"><div class="n" id="hHole">Hole 1</div><div class="s" id="hPar">Par 4 · 400 y</div><span class="lie" id="hLie">Tee</span></div>
+  <div class="bub hr"><div class="n" id="hPin">400 <small>y</small></div><div class="s" id="hStroke">to pin · stroke 0</div><div class="wind" id="hWind"></div></div>
+  <div class="bub tc" role="group" aria-label="Mode"><button id="tDaily" aria-pressed="true">Daily nine</button><button id="tPrac" aria-pressed="false">Practice</button><button id="tCard" aria-pressed="false">Card</button><button id="tBoard" aria-pressed="false">Leader<span class="long">board</span></button><button id="tSet" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button><button id="tSnd" aria-pressed="true" aria-label="Sound"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="sndWave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button></div>
+  <div class="loadpill" id="load" hidden></div><div class="cap" id="cap" hidden><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><b></b><span></span></div><div class="bub live" id="live" hidden></div><div class="bub" id="mini" aria-hidden="true"><canvas id="mc" width="220" height="356"></canvas></div>
+</div>
+
+<style>
+.dock{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,calc(100% - 24px));padding:12px 14px 10px;z-index:3}
+.row1{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.ask{font-size:clamp(21px,3.4vw,28px);font-weight:900;line-height:1.1}
+.ask span{color:var(--wii)}
+.chips{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:52%}
+.chips i{font-style:normal;font-size:12px;font-weight:800;background:#e6f4fc;color:var(--wiiD);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.ctl{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.sel{display:flex;align-items:center;gap:4px;background:#f2f7fb;border-radius:999px;padding:3px}
+.sel button{min-height:40px;width:44px;padding:0;background:#fff;color:var(--wiiD);font-size:22px;line-height:1;box-shadow:0 0 0 2px var(--line);flex:none}
+.sel div{flex:1;text-align:center;line-height:1.1}
+.sel b{display:block;font-size:16px;font-weight:900;white-space:nowrap}
+.sel small{font-size:12px;font-weight:800;color:var(--mute);white-space:nowrap}
+form{display:flex;gap:8px;margin-top:8px}
+form input{flex:1;min-height:48px;border-radius:999px;border:2px solid var(--line);background:#fff;padding:0 18px;font-size:17px;font-weight:800}
+.swing{background:linear-gradient(#4cc3f5,var(--wii) 55%,var(--wiiD));color:#fff;min-width:104px;font-size:18px;box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 4px 0 #0b6aa3}
+.swing:active{transform:translateY(2px);box-shadow:inset 0 2px 0 rgba(255,255,255,.5),0 2px 0 #0b6aa3}
+.swing:disabled,.sel button:disabled{filter:grayscale(.7);opacity:.55}
+.gauge{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;font-weight:800;color:var(--mute)}
+.bar{flex:1;height:10px;border-radius:99px;background:linear-gradient(90deg,#cfd8df,#8fdc6a 40%,#ffd43b 75%,#e5372f);position:relative;box-shadow:inset 0 1px 2px rgba(0,0,0,.2)}
+.bar b{position:absolute;top:-5px;width:8px;height:20px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 0 0 2px var(--ink);transition:left .5s cubic-bezier(.3,1.6,.5,1)}
+.msg{min-height:21px;margin-top:5px;font-weight:800;font-size:14px}
+.msg.bad{color:var(--red)}
+.msg em{font-style:normal;color:var(--wiiD)}
+.msg .pen{color:var(--red)}
+@media(max-width:600px){.chips{display:none}.sel b{font-size:13px}.sel small{font-size:11px}.sel button{width:36px;min-height:38px}.dock{padding:10px}.ctl{gap:6px}}
+</style>
+<section class="bub dock" aria-label="Your shot">
+  <div class="row1"><div class="ask">Name <span id="prompt">a fruit</span></div><div class="chips" id="chips"></div></div>
+  <div class="ctl">
+    <div class="sel"><button id="cPrev" aria-label="Previous club">‹</button><div><b id="cName">Driver</b><small id="cDist">250 y carry</small></div><button id="cNext" aria-label="Next club">›</button></div>
+    <div class="sel"><button id="aL" aria-label="Aim left">‹</button><div><b id="aVal">Aim 0°</b><small id="aSub">at the flag</small></div><button id="aR" aria-label="Aim right">›</button></div>
+  </div>
+  <div class="meter" id="meter" hidden><span>Tap, click or press Space when the marker is in the middle</span><div class="mtrack"><i class="mz"></i><b id="mk"></b></div></div><form id="f" autocomplete="off"><input id="ans" placeholder="Type a rare answer…" aria-label="Your answer" maxlength="40"><button class="swing" id="swing">Swing!</button></form>
+  <div class="gauge" aria-hidden="true">Mishit<div class="bar"><b id="needle" style="left:0%"></b></div>Pure</div>
+  <div class="msg" id="msg" aria-live="polite">Pick a club, aim away from trouble, then answer. Rarer answers strike it purer.</div>
+</section>
+
+<style>
+.banner{position:fixed;left:0;right:0;top:28%;text-align:center;z-index:4;pointer-events:none;font-weight:900;font-size:clamp(50px,11vw,116px);color:#fff;-webkit-text-stroke:3px var(--wiiD);paint-order:stroke fill;text-shadow:0 6px 0 var(--wiiD),0 12px 24px rgba(0,40,80,.4);display:none;line-height:1}
+.banner.on{display:block;animation:pop .6s cubic-bezier(.2,1.8,.4,1)}
+.banner.gold{-webkit-text-stroke-color:#c98a00;text-shadow:0 6px 0 #c98a00,0 12px 24px rgba(80,50,0,.4);color:#ffe066}
+.banner.warn{-webkit-text-stroke-color:#b4321e;text-shadow:0 6px 0 #b4321e,0 12px 24px rgba(80,20,0,.4);font-size:clamp(40px,8vw,84px)}
+.banner small{display:block;font-size:.32em;margin-top:8px}
+@keyframes pop{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+.modal{position:fixed;inset:0;z-index:5;display:none;place-items:center;background:rgba(20,70,110,.35);padding:16px}
+.modal.on{display:grid}
+.card{position:relative;width:min(540px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:22px;text-align:center}
+.card h2{margin:0;font-size:clamp(32px,6vw,44px);font-weight:900;color:var(--wii);line-height:1.05}
+.card p{margin:8px 0}
+.card .sub{color:var(--mute);font-weight:800;font-size:15px}
+.card ul{text-align:left;padding-left:20px;font-weight:500;margin:10px 0}
+.card li{margin:5px 0}
+.ok{margin-top:12px}
+.ghost{background:#fff;color:var(--wiiD);box-shadow:0 0 0 2px var(--line);margin-top:12px}
+pre.share{background:#eef6fb;border-radius:14px;padding:12px;text-align:left;font:800 15px/1.5 "M PLUS Rounded 1c",sans-serif;white-space:pre-wrap;margin:12px 0 0}
+.sct{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:12px;font-weight:800}
+.sct th,.sct td{padding:6px 2px;text-align:center;font-size:14px;border-left:1px solid var(--line)}
+.sct th:first-child,.sct td:first-child{text-align:left;border-left:0;padding-left:4px;white-space:nowrap}
+.sct thead th{background:var(--wii);color:#fff}
+.sct tr+tr td{border-top:1px solid var(--line)}
+.mk{display:inline-grid;place-items:center;width:26px;height:26px}
+.mk.b{border:2px solid var(--red);border-radius:50%}
+.mk.e{border:2px solid var(--red);border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--red)}
+.mk.bo{border:2px solid var(--mute)}
+.mk.db{border:2px solid var(--mute);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--mute)}
+.stats{display:flex;justify-content:center;gap:22px;margin-top:12px}
+.stats div{font-size:13px;color:var(--mute);font-weight:800}
+.stats b{display:block;font-size:24px;color:var(--ink)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.big3 div{background:#eef6fb;border-radius:16px;padding:10px 6px;font-size:12px;font-weight:800;color:var(--mute)}
+.big3 b{display:block;font-size:26px;line-height:1.1;color:var(--ink)}
+.place{font-size:18px;font-weight:900;margin:6px 0}
+.place b{color:var(--wii)}
+.hist{margin:10px 0 4px;text-align:left}
+.hist div{display:grid;grid-template-columns:3.2em minmax(0,1fr) 2em;align-items:center;gap:8px;font-size:13px;font-weight:800;margin:3px 0}
+.hist i{display:block;height:14px;border-radius:7px;background:#cfe7f6}
+.hist .me i{background:var(--wii)}
+.hist span:last-child{text-align:right;color:var(--mute)}
+.lbt{width:100%;border-collapse:collapse;margin-top:8px;font-weight:800;font-size:14px}
+.lbt td{padding:7px 4px;border-top:1px solid var(--line);text-align:left}
+.lbt td.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lbt tr.me td{background:#e6f4fc}
+.lbt .em{font-size:12px;letter-spacing:-1px;white-space:nowrap}
+</style>
+<style>
+/* calmer clubhouse theme: smoked-glass panels over the course, cream text, soft gold accents */
+:root{--wii:#d6c07e;--wiiD:#b49b58;--ink:#eeefe6;--mute:#a7b3a9;--line:rgba(255,255,255,.14);--red:#e5806c}
+html,body{background:#13211a;color:var(--ink)}
+.bub{background:rgba(15,29,22,.76);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 30px -14px rgba(0,0,0,.7);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.hl .n{color:#f1ede2}.hr .n small{color:var(--mute)}
+.lie{background:rgba(140,190,110,.16);color:#cfe6bf}.lie.bad{background:rgba(229,150,90,.18);color:#f1c393}.lie.green{background:rgba(120,200,140,.18);color:#c3ebcd}
+.tc button{color:var(--mute)}.tc button[aria-pressed=true]{background:var(--wii);color:#1b2a21}
+.chips i{background:rgba(214,192,126,.15);color:#e8d9a6}
+.sel{background:rgba(255,255,255,.05)}.sel button{background:rgba(255,255,255,.07);color:var(--wii);box-shadow:0 0 0 1px var(--line)}
+form input{background:rgba(0,0,0,.28);border:1px solid var(--line);color:var(--ink)}form input::placeholder{color:#8e9c91}
+.swing{background:linear-gradient(#e4d29a,#c5ab62);color:#1b2a21;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 0 #85703b}
+.swing:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 1px 0 #85703b}
+.bar{background:linear-gradient(90deg,#55665a,#7ea66b 42%,#d6c07e 76%,#d9775f)}.bar b{background:#f1ede2;box-shadow:0 0 0 2px #1b2a21}
+.msg em{color:var(--wii)}
+.banner{color:#f4efe0;-webkit-text-stroke-color:#1e3a2a;text-shadow:0 5px 0 #1e3a2a,0 12px 26px rgba(0,0,0,.45)}
+.banner small{-webkit-text-stroke:2px #1e3a2a;text-shadow:0 3px 0 #1e3a2a}
+.banner.gold{color:#f2dc95;-webkit-text-stroke-color:#5f4b1c;text-shadow:0 5px 0 #5f4b1c,0 12px 26px rgba(0,0,0,.45)}
+.banner.warn{color:#f6e3da;-webkit-text-stroke-color:#6d2a1f;text-shadow:0 5px 0 #6d2a1f,0 12px 26px rgba(0,0,0,.45)}
+.modal{background:rgba(4,12,8,.55)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--wii);outline-offset:2px}
+.ghost{background:rgba(255,255,255,.06);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+pre.share{background:rgba(0,0,0,.28);color:var(--ink)}
+.sct thead th{background:rgba(214,192,126,.2);color:var(--ink)}
+.mk.b{border-color:#e5806c}.mk.e{border-color:#e5806c;box-shadow:0 0 0 2px #15241c,0 0 0 4px #e5806c}.mk.db{box-shadow:0 0 0 2px #15241c,0 0 0 4px var(--mute)}
+.big3 div{background:rgba(255,255,255,.05)}.lbt tr.me td{background:rgba(214,192,126,.13)}.hist i{background:rgba(214,192,126,.28)}.hist .me i{background:var(--wii)}
+.seg button{background:rgba(255,255,255,.06);color:var(--ink);box-shadow:0 0 0 1px var(--line)}.seg button[aria-pressed=true]{background:var(--wii);color:#1b2a21;box-shadow:none}
+.cap{position:fixed;left:50%;bottom:250px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;max-width:min(640px,calc(100% - 24px));background:rgba(10,20,15,.82);color:#f1ede2;font-weight:800;font-size:15px;border-radius:999px;padding:8px 16px;border:1px solid rgba(214,192,126,.35);animation:capIn .35s ease-out;pointer-events:none}
+.cap svg{color:var(--wii);flex:none}.cap b{color:var(--wii);flex:none}.cap span{min-width:0}
+@keyframes capIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(max-width:600px){.cap{bottom:246px;font-size:14px}}
+</style>
+<style>
+.dock{position:fixed}.meter{position:absolute;left:12px;right:12px;top:44px;z-index:5;background:rgba(10,22,16,.96);border:1px solid rgba(214,192,126,.4);border-radius:18px;padding:12px 16px;text-align:center;font-weight:800;font-size:14px;color:var(--ink)}
+.mtrack{position:relative;height:22px;margin-top:10px;border-radius:99px;background:linear-gradient(90deg,#d9775f,#d6c07e 35%,#9fd69a 50%,#d6c07e 65%,#d9775f)}
+.mz{position:absolute;left:44%;width:12%;top:-4px;bottom:-4px;border:2px solid #f1ede2;border-radius:8px}.mtrack b{position:absolute;top:-7px;width:8px;height:36px;margin-left:-4px;border-radius:4px;background:#f1ede2;box-shadow:0 0 0 2px #1b2a21}
+.live{top:128px;right:12px;padding:8px 12px;min-width:170px;font-size:13px}.live .lt{font-weight:900;color:var(--wii);margin-bottom:4px}.live .lr{display:flex;align-items:center;gap:7px;font-weight:800;white-space:nowrap}.live .lr i{width:10px;height:10px;border-radius:50%;flex:none}.live .lr span{flex:1;overflow:hidden;text-overflow:ellipsis}.live .lr b{color:var(--mute)}
+@media(max-width:700px){.live{top:auto;bottom:250px;right:8px;min-width:0}}
+.shareimg{display:block;width:min(260px,70%);margin:12px auto 0;border-radius:14px;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.twist{display:inline-block;margin-left:8px;font-size:.55em;vertical-align:middle;background:rgba(214,192,126,.18);color:var(--wii);border-radius:99px;padding:2px 10px;white-space:nowrap}
+</style>
+<div class="banner" id="banner"></div>
+<div class="modal" id="modal"><div class="bub card" id="card"></div></div>
+
+<script>setTimeout(()=>{if(!window.__rbOK){const m=document.getElementById('msg');if(m)m.textContent='The 3D engine could not load. Check your connection and reload.'}},15000)</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {Water} from 'three/addons/objects/Water.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {BokehPass} from 'three/addons/postprocessing/BokehPass.js';
+import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {Line2} from 'three/addons/lines/Line2.js';
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+import {LineGeometry} from 'three/addons/lines/LineGeometry.js';
+{
+const RAW=[
+["Name a fruit","apple,banana,orange,mango,strawberry,grape,watermelon,pineapple,cherry,peach,pear,kiwi,lemon,blueberry,papaya,guava,pomegranate,plum,raspberry,lime,coconut,apricot,lychee/litchi,avocado,melon/muskmelon/cantaloupe,fig,blackberry,grapefruit,jackfruit,dragon fruit/dragonfruit/pitaya,custard apple/sitaphal/sugar apple,cranberry,chikoo/chiku/sapodilla,date,passion fruit,tangerine,mandarin,nectarine,persimmon,honeydew,gooseberry/amla,starfruit/carambola,jamun/java plum,durian,rambutan,mangosteen,quince,kumquat,loquat,mulberry,elderberry,boysenberry,tamarind,olive,tomato,longan,feijoa,salak/snake fruit,soursop/graviola,cherimoya,physalis/cape gooseberry,yuzu,pawpaw,ugli fruit,bilberry,cloudberry,lingonberry,medlar,jabuticaba,ackee,breadfruit,kiwano/horned melon,miracle fruit,marula,santol,bael,wood apple,karonda,phalsa,langsat,buddhas hand,pomelo,huckleberry,salmonberry,sea buckthorn,cupuacu,acerola,lucuma,mamey,rose apple,ilama,akebia"],
+["Name a country","india,usa/united states/america/united states of america/us,china,japan,france,germany,canada,australia,brazil,russia,italy,uk/united kingdom/england/britain/great britain,spain,mexico,pakistan,nepal,sri lanka,bangladesh,south africa,egypt,argentina,south korea/korea,singapore,new zealand,switzerland,sweden,norway,netherlands/holland,portugal,greece,turkey/turkiye,indonesia,thailand,malaysia,vietnam,philippines,saudi arabia,uae/united arab emirates,iran,iraq,afghanistan,israel,nigeria,kenya,ireland,belgium,austria,denmark,finland,poland,ukraine,bhutan,maldives,myanmar/burma,colombia,chile,peru,cuba,jamaica,qatar,kuwait,oman,morocco,ethiopia,ghana,venezuela,iceland,hungary,czech republic/czechia,romania,croatia,north korea,mongolia,kazakhstan,cambodia,laos,jordan,lebanon,syria,yemen,bahrain,tanzania,uganda,zimbabwe,zambia,algeria,tunisia,libya,sudan,somalia,senegal,cameroon,ecuador,bolivia,paraguay,uruguay,costa rica,panama,guatemala,honduras,haiti,dominican republic,bahamas,fiji,papua new guinea,serbia,bulgaria,slovakia,slovenia,estonia,latvia,lithuania,belarus,georgia,armenia,azerbaijan,uzbekistan,turkmenistan,kyrgyzstan,tajikistan,cyprus,malta,luxembourg,monaco,vatican city/vatican/holy see,san marino,liechtenstein,andorra,albania,bosnia and herzegovina/bosnia,montenegro,north macedonia/macedonia,moldova,kosovo,mauritius,seychelles,madagascar,mozambique,angola,namibia,botswana,rwanda,burundi,malawi,republic of the congo/congo,democratic republic of the congo/drc,ivory coast/cote divoire,mali,niger,chad,burkina faso,guinea,sierra leone,liberia,togo,benin,gabon,eritrea,djibouti,south sudan,mauritania,gambia,lesotho,eswatini/swaziland,equatorial guinea,guinea-bissau,cape verde/cabo verde,comoros,sao tome and principe,central african republic,nicaragua,el salvador,belize,trinidad and tobago,barbados,grenada,saint lucia,dominica,antigua and barbuda,saint kitts and nevis,saint vincent and the grenadines,guyana,suriname,east timor/timor-leste,brunei,samoa,tonga,vanuatu,solomon islands,kiribati,tuvalu,nauru,palau,marshall islands,micronesia"],
+["Name a chemical element","oxygen,hydrogen,carbon,gold,iron,nitrogen,helium,silver,copper,sodium,calcium,aluminium/aluminum,potassium,magnesium,uranium,zinc,lead,chlorine,sulfur/sulphur,neon,mercury,platinum,phosphorus,silicon,lithium,tin,nickel,iodine,fluorine,argon,titanium,plutonium,radium,cobalt,chromium,tungsten,manganese,boron,beryllium,krypton,xenon,radon,bromine,arsenic,barium,cesium/caesium,strontium,palladium,polonium,bismuth,antimony,cadmium,germanium,gallium,selenium,vanadium,zirconium,molybdenum,iridium,osmium,rubidium,scandium,thorium,francium,americium,tellurium,indium,tantalum,rhodium,ruthenium,niobium,yttrium,lanthanum,cerium,neodymium,europium,gadolinium,einsteinium,curium,technetium,astatine,actinium,hafnium,rhenium,thallium,promethium,samarium,terbium,dysprosium,holmium,erbium,thulium,ytterbium,lutetium,praseodymium,protactinium,neptunium,berkelium,californium,fermium,mendelevium,nobelium,lawrencium,rutherfordium,dubnium,seaborgium,bohrium,hassium,meitnerium,darmstadtium,roentgenium,copernicium,nihonium,flerovium,moscovium,livermorium,tennessine,oganesson"],
+["Name a sport","cricket,football/soccer,basketball,tennis,badminton,hockey/field hockey,volleyball,baseball,golf,swimming,kabaddi,rugby,table tennis/ping pong,boxing,chess,athletics/track and field,cycling,american football,ice hockey,wrestling,kho kho,squash,running,skiing,surfing,gymnastics,archery,karate,judo,taekwondo,formula 1/f1/formula one/motor racing,handball,polo,skateboarding,snowboarding,fencing,rowing,sailing,horse racing,bowling,snooker,billiards/pool,darts,water polo,lacrosse,softball,netball,mma/mixed martial arts,weightlifting,shooting,diving,triathlon,marathon,rock climbing/climbing,kayaking,canoeing,equestrian,curling,bobsleigh/bobsled,luge,skeleton,biathlon,pickleball,ultimate frisbee/ultimate,disc golf/frisbee golf,sumo,kickboxing,muay thai,futsal,beach volleyball,sepak takraw,hurling,gaelic football,australian rules football/aussie rules/afl,jai alai,bandy,korfball,petanque/boules,croquet,bocce,quidditch,sambo,kendo,modern pentathlon,artistic swimming/synchronized swimming,orienteering,fell running,buzkashi,chess boxing,underwater hockey,cheese rolling,toe wrestling,bossaball,teqball,roller derby,mallakhamb,gilli danda,yubi lakpi"],
+["Name an animal","dog,cat,lion,tiger,elephant,cow,horse,monkey,giraffe,zebra,rabbit,bear,wolf,fox,deer,snake,crocodile,kangaroo,panda,goat,sheep,pig,donkey,camel,cheetah,leopard,rhino/rhinoceros,hippo/hippopotamus,dolphin,whale,shark,eagle,parrot,owl,penguin,peacock,mouse,rat,squirrel,frog,turtle,tortoise,buffalo,gorilla,chimpanzee/chimp,koala,ostrich,chicken/hen,duck,crow,pigeon,sparrow,bat,lizard,butterfly,ant,bee,spider,octopus,jellyfish,starfish,seal,otter,hyena,jaguar,panther,lynx,moose,bison,yak,llama,alpaca,sloth,hedgehog,porcupine,raccoon,skunk,beaver,badger,armadillo,anteater,meerkat,lemur,mongoose,chameleon,iguana,gecko,komodo dragon,platypus,wombat,tapir,okapi,pangolin,capybara,wolverine,ocelot,caracal,serval,quokka,aye-aye,axolotl,narwhal,manatee,dugong,walrus,tarsier,binturong,fossa,numbat,kinkajou,saiga,gerenuk,markhor,takin,dhole,solenodon,olm,vaquita,babirusa,aardvark,aardwolf,quoll,coati,zorilla,hellbender,blobfish,tuatara"],
+["Name a colour","red,blue,green,yellow,black,white,pink,orange,purple,brown,grey/gray,violet,gold,silver,maroon,navy/navy blue,sky blue,indigo,beige,cyan,magenta,turquoise,lavender,peach,cream,teal,olive,lime,mustard,coral,crimson,burgundy,khaki,tan,aqua,mint,scarlet,ivory,rose,salmon,lilac,mauve,charcoal,plum,amber,emerald,ruby,sapphire,cobalt,copper,bronze,rust,ochre/ocher,sepia,taupe,fuchsia,periwinkle,chartreuse,vermilion,cerulean,ultramarine,saffron,burnt orange,puce,celadon,viridian,aubergine,mahogany,umber,gamboge,heliotrope,wenge,fallow,smalt,glaucous,eburnean,xanadu,falu red,caput mortuum,zaffre,coquelicot,isabelline,cinnabar,cochineal,tyrian purple,verdigris,gainsboro,razzmatazz"],
+["Name a vegetable","potato,tomato,onion,carrot,cabbage,cauliflower,spinach,brinjal/eggplant/aubergine,peas/pea,okra/ladyfinger/bhindi,cucumber,broccoli,beans/green beans,capsicum/bell pepper,pumpkin,radish,garlic,ginger,lettuce,beetroot/beet,corn/maize/sweet corn,mushroom,bottle gourd/lauki,bitter gourd/karela,sweet potato,chilli/chili/green chilli,zucchini/courgette,celery,asparagus,kale,turnip,ridge gourd,drumstick/moringa,leek,artichoke,brussels sprouts/brussel sprouts,fenugreek/methi,coriander/cilantro,yam,taro/arbi/colocasia,bok choy/pak choi,parsnip,plantain/raw banana,cluster beans/guar,spring onion/scallion,shallot,fennel,endive,arugula/rocket,watercress,swiss chard/chard,rhubarb,jicama,kohlrabi,celeriac,rutabaga/swede,daikon,lotus root/lotus stem,bamboo shoot,chayote/chow chow,tinda,parwal/pointed gourd,ivy gourd/tindora,snake gourd,ash gourd/winter melon,salsify,romanesco,fiddlehead,sunchoke/jerusalem artichoke,samphire,cardoon,kai lan/kailan,mizuna,tatsoi,oca,mashua,ulluco,yacon,burdock,nettle"],
+["Name a dog breed","labrador/lab/labrador retriever,german shepherd,golden retriever,pug,beagle,husky/siberian husky,bulldog,poodle,rottweiler,pomeranian,dachshund,chihuahua,doberman,shih tzu,great dane,boxer,dalmatian,corgi,border collie,pitbull/pit bull,french bulldog,yorkshire terrier/yorkie,cocker spaniel,maltese,saint bernard/st bernard,greyhound,shiba inu,akita,samoyed,bernese mountain dog,chow chow,cavalier king charles spaniel,australian shepherd,bull terrier,jack russell/jack russell terrier,labradoodle,goldendoodle,schnauzer,basset hound,bloodhound,mastiff,newfoundland,afghan hound,whippet,weimaraner,vizsla,alaskan malamute,lhasa apso,pekingese,papillon,shetland sheepdog/sheltie,rhodesian ridgeback,irish setter,collie,cane corso,indian pariah/indie,rajapalayam,mudhol hound,chippiparai,kombai,bichon frise,havanese,keeshond,borzoi,saluki,basenji,shar pei,tibetan mastiff,irish wolfhound,scottish terrier,west highland terrier/westie,airedale,kuvasz,komondor,puli,bergamasco,xoloitzcuintli/xolo,peruvian inca orchid,azawakh,sloughi,lagotto romagnolo,otterhound,catahoula,mudi,norwegian lundehund/lundehund,stabyhoun,kai ken,thai ridgeback,chinook,cesky terrier,sealyham terrier,dandie dinmont terrier"],
+["Name a capital city","new delhi/delhi,london,paris,tokyo,washington/washington dc,beijing,moscow,berlin,rome,canberra,ottawa,madrid,kathmandu,islamabad,dhaka,colombo/sri jayawardenepura kotte,bangkok,abu dhabi,cairo,seoul,singapore,kabul,thimphu,male,lisbon,athens,vienna,amsterdam,brussels,stockholm,oslo,copenhagen,helsinki,dublin,warsaw,kyiv/kiev,prague,budapest,ankara,tehran,baghdad,riyadh,doha,kuwait city,muscat,jerusalem,beirut,damascus,amman,nairobi,pretoria,cape town,buenos aires,brasilia,mexico city,lima,santiago,bogota,caracas,havana,wellington,kuala lumpur,jakarta,manila,hanoi,phnom penh,vientiane,naypyidaw,ulaanbaatar,astana,tashkent,bern,reykjavik,bucharest,sofia,belgrade,zagreb,bratislava,ljubljana,tallinn,riga,vilnius,minsk,tbilisi,yerevan,baku,nicosia,valletta,abuja,accra,addis ababa,kampala,kigali,dodoma,lusaka,harare,rabat,algiers,tunis,tripoli,khartoum,dakar,quito,la paz,sucre,asuncion,montevideo,san jose,panama city,kingston,port-au-prince,santo domingo,nassau,suva,port moresby,tirana,sarajevo,podgorica,skopje,chisinau,pristina,bishkek,dushanbe,ashgabat,antananarivo,maputo,luanda,windhoek,gaborone,lilongwe,kinshasa,brazzaville,yamoussoukro,bamako,niamey,ndjamena,ouagadougou,conakry,freetown,monrovia,lome,porto-novo,libreville,asmara,juba,nouakchott,banjul,maseru,mbabane,malabo,bissau,praia,moroni,sao tome,bangui,managua,san salvador,belmopan,port of spain,bridgetown,georgetown,paramaribo,dili,bandar seri begawan,apia,nukualofa,port vila,honiara,tarawa,funafuti,ngerulmud,majuro,palikir,vaduz,andorra la vella,castries,roseau,basseterre,kingstown"],
+["Name a bird","crow,pigeon,sparrow,parrot,peacock,eagle,owl,penguin,ostrich,duck,chicken/hen,swan,flamingo,kingfisher,hummingbird,woodpecker,robin,myna/mynah,cuckoo/koel,vulture,hawk,falcon,seagull/gull,pelican,crane,stork,heron,dove,swallow,turkey,goose,emu,kiwi,toucan,macaw,cockatoo,canary,finch,bluebird,cardinal,blue jay/jay,magpie,raven,kite,quail,partridge,pheasant,lark,nightingale,wren,starling,budgie/budgerigar,lovebird,hornbill,bulbul,sunbird,weaver bird/weaver,egret,ibis,cormorant,albatross,puffin,osprey,condor,kookaburra,roadrunner,cassowary,mockingbird,oriole,titmouse/tit,warbler,kestrel,harrier,bittern,spoonbill,hoopoe,drongo,barbet,tailorbird,shrike,lapwing,plover,sandpiper,curlew,avocet,grebe,loon,coot,moorhen,jacana,frigatebird,booby/blue-footed booby,gannet,shoebill,secretary bird,hoatzin,kakapo,quetzal,lyrebird,bowerbird,oilbird,potoo,frogmouth,takahe,kea,motmot,tody,sunbittern,kagu,dodo"],
+["Name a musical instrument","guitar,piano,drums,violin,flute,tabla,keyboard,harmonium,sitar,trumpet,saxophone/sax,ukulele,cello,harp,clarinet,bass guitar/bass,veena,mridangam,dholak,dhol,tambourine,xylophone,accordion,harmonica,shehnai,sarod,santoor,trombone,tuba,french horn/horn,oboe,bassoon,banjo,mandolin,organ,triangle,bagpipes,cymbals,double bass,viola,bongos/bongo,cajon,djembe,synthesizer,glockenspiel,marimba,piccolo,recorder,conch/shankh,bansuri,ghatam,kanjira,sarangi,esraj,nadaswaram,pakhawaj,tanpura,didgeridoo,koto,shamisen,erhu,pipa,guzheng,kalimba,steel drum/steel pan,theremin,hurdy-gurdy,oud,balalaika,bouzouki,lute,zither,dulcimer,celesta,harpsichord,clavichord,ocarina,pan flute,sousaphone,euphonium,flugelhorn,cornet,melodica,washboard,kazoo,jaw harp,handpan/hang drum,morsing,rudra veena,surbahar,tumbi,ektara,gottuvadhyam,serpent,crumhorn,sackbut,ondes martenot,glass harmonica,nyckelharpa"],
+["Name a US state","california,texas,new york,florida,washington,hawaii,alaska,nevada,arizona,illinois,ohio,georgia,colorado,michigan,massachusetts,new jersey,virginia,pennsylvania,oregon,utah,tennessee,louisiana,north carolina,kentucky,minnesota,wisconsin,indiana,missouri,alabama,south carolina,oklahoma,maryland,kansas,iowa,connecticut,montana,idaho,new mexico,mississippi,arkansas,nebraska,maine,vermont,new hampshire,west virginia,rhode island,delaware,south dakota,north dakota,wyoming"],
+["Name a cheese","cheddar,mozzarella,parmesan/parmigiano reggiano,paneer,swiss,brie,gouda,feta,cream cheese,blue cheese,camembert,ricotta,cottage cheese,american,provolone,monterey jack,pepper jack,emmental/emmentaler,gruyere,halloumi,mascarpone,goat cheese/chevre,roquefort,gorgonzola,stilton,edam,colby,havarti,manchego,pecorino/pecorino romano,burrata,string cheese,munster,asiago,fontina,raclette,jarlsberg,limburger,wensleydale,red leicester,double gloucester,comte,reblochon,taleggio,queso fresco,cotija,oaxaca,labneh,kalari,bandel,chhurpi,quark,boursin,port salut,leerdammer,maasdam,tilsit,appenzeller,tete de moine,epoisses,morbier,saint-nectaire,cantal,mimolette,pont-leveque,vacherin,stinking bishop,caciocavallo,scamorza,stracchino,casu marzu,idiazabal,mahon,torta del casar,kashkaval,sirene,bryndza,oscypek,kefalotyri,graviera,juustoleipa,brunost/gjetost,cheshire,lancashire,caerphilly,cornish yarg"],
+["Name a flower","rose,lotus,sunflower,marigold,jasmine,lily,tulip,hibiscus,daisy,orchid,lavender,daffodil,carnation,dahlia,chrysanthemum,lilac,magnolia,iris,poppy,hydrangea,peony,gerbera,bougainvillea,periwinkle,cherry blossom/sakura,dandelion,violet,pansy,petunia,zinnia,cosmos,aster,gardenia,camellia,frangipani/plumeria,tuberose/rajnigandha,morning glory,begonia,geranium,freesia,gladiolus,snapdragon,forget-me-not,bluebell,buttercup,primrose,crocus,hyacinth,anemone,azalea,rhododendron,honeysuckle,foxglove,lupin,sweet pea,wisteria,protea,bird of paradise,calla lily,amaryllis,ranunculus,larkspur,delphinium,edelweiss,verbena,salvia,portulaca,balsam,parijat/night jasmine,champa,kadamba,palash/flame of the forest,gulmohar,neelakurinji,brahma kamal,blue poppy,ixora,allamanda,lantana,heliconia,anthurium,clematis,columbine,hellebore,trillium,bleeding heart,rafflesia/corpse flower,titan arum,ghost orchid,jade vine,kadupul,middlemist red,gentian,cornflower,yarrow,saxifrage,statice,alstroemeria,lisianthus,scabiosa,nigella,celosia,gomphrena"],
+["Name a spice or herb","turmeric,cumin/jeera,chilli powder/red chilli/chili,black pepper/pepper,cinnamon,cardamom/elaichi,clove,coriander,ginger,garlic,mustard seeds/mustard,fenugreek/methi,salt,garam masala,bay leaf/tej patta,nutmeg,saffron,fennel/saunf,mint,basil/tulsi,oregano,asafoetida/hing,curry leaves/curry leaf,star anise,ajwain/carom,paprika,cayenne,thyme,rosemary,parsley,dill,sage,chives,nigella/kalonji,mace,poppy seeds/khus khus,sesame,tarragon,marjoram,lemongrass,kokum,amchur/dry mango powder,allspice,vanilla,sumac,zaatar,juniper,caraway,galangal,kaffir lime leaves/makrut lime,anise,celery seed,white pepper,long pepper/pippali,sichuan pepper,grains of paradise,annatto,mahlab,black cardamom,stone flower/dagad phool,cubeb/kebab chini,lovage,borage,sorrel,chervil,savory,hyssop,epazote,culantro,shiso/perilla,mugwort,wasabi,horseradish,radhuni,pandan,blue fenugreek,black lime/loomi"],
+["Name a car brand","toyota,maruti/maruti suzuki,hyundai,honda,tata,mahindra,bmw,mercedes/mercedes-benz,audi,ford,tesla,ferrari,lamborghini,suzuki,kia,volkswagen/vw,nissan,chevrolet/chevy,porsche,skoda,renault,jeep,mg/mg motor,volvo,land rover/range rover,jaguar,rolls-royce,bentley,bugatti,mclaren,aston martin,maserati,lexus,mazda,subaru,mitsubishi,fiat,peugeot,citroen,opel,mini,cadillac,dodge,chrysler,buick,gmc,lincoln,infiniti,acura,genesis,alfa romeo,lotus,koenigsegg,pagani,byd,nio,geely,chery,great wall,haval,dacia,seat,cupra,lada,polestar,rivian,lucid,isuzu,daihatsu,ssangyong,proton,perodua,saab,hindustan motors/ambassador,premier,force motors,datsun,smart,ram,holden,tvr,morgan,ariel,noble,spyker,rimac,hennessey,ssc,zenvo,de tomaso,lancia,abarth,vauxhall,pontiac,oldsmobile,plymouth,saturn,hummer,delorean,trabant,wartburg,tatra,reva,vinfast,togg,hongqi,tofas"],
+["Name a dinosaur","t rex/tyrannosaurus/tyrannosaurus rex/trex,triceratops,velociraptor/raptor,stegosaurus,brachiosaurus,pterodactyl/pteranodon,spinosaurus,diplodocus,ankylosaurus,brontosaurus,allosaurus,parasaurolophus,iguanodon,giganotosaurus,dilophosaurus,pachycephalosaurus,carnotaurus,apatosaurus,compsognathus,gallimimus,baryonyx,oviraptor,archaeopteryx,mosasaurus,plesiosaurus,argentinosaurus,utahraptor,deinonychus,therizinosaurus,styracosaurus,protoceratops,microraptor,coelophysis,herrerasaurus,edmontosaurus,maiasaura,corythosaurus,kentrosaurus,megalosaurus,ceratosaurus,suchomimus,albertosaurus,gorgosaurus,daspletosaurus,tarbosaurus,majungasaurus,cryolophosaurus,sauropelta,euoplocephalus,nodosaurus,minmi,amargasaurus,dreadnoughtus,patagotitan,mamenchisaurus,camarasaurus,plateosaurus,eoraptor,troodon,dromaeosaurus,sinosauropteryx,yutyrannus,nigersaurus,ouranosaurus,rajasaurus,isisaurus,barapasaurus,kotasaurus,lambeosaurus,hadrosaurus,psittacosaurus,leptoceratops,pentaceratops,kosmoceratops,einiosaurus,zuniceratops,irritator,oxalaia,concavenator,halszkaraptor,yi qi,mei long,borealopelta,zuul,stygimoloch,dracorex"],
+["Name a pasta shape","spaghetti,penne,macaroni,fusilli,lasagna/lasagne,fettuccine,ravioli,farfalle/bow tie,linguine,rigatoni,tortellini,gnocchi,conchiglie/shells,rotini,orzo,tagliatelle,cannelloni,ziti,angel hair/capellini,vermicelli,pappardelle,orecchiette,bucatini,manicotti,ditalini,gemelli,cavatappi,radiatori,campanelle,paccheri,tortelloni,agnolotti,cappelletti,anelli,stelline,cavatelli,strozzapreti,trofie,pici,bigoli,mafaldine/reginette,casarecce,lumache,rotelle/wheels,acini di pepe,fregola,garganelli,malloreddus,corzetti,testaroli,busiate,maltagliati,sorprese,tripoline,calamarata,mezzelune,culurgiones,lorighittas,su filindeu,scialatielli,spaghetti alla chitarra/chitarra,candele,fideo,quadrettini,farfalline,conchiglioni,lumaconi,gigli,creste di gallo,vesuvio"],
+["Name a gemstone","diamond,ruby,emerald,sapphire,pearl,amethyst,topaz,opal,garnet,jade,turquoise,aquamarine,coral,onyx,peridot,citrine,tourmaline,lapis lazuli/lapis,moonstone,tanzanite,quartz/rose quartz,zircon,alexandrite,agate,jasper,amber,spinel,tigers eye/tiger eye,malachite,obsidian,morganite,kunzite,carnelian,bloodstone,beryl,chrysoberyl,iolite,labradorite,sunstone,hematite,jet,rhodonite,rhodochrosite,sodalite,fluorite,apatite,kyanite,chalcedony,chrysoprase,aventurine,howlite,larimar,sugilite,charoite,benitoite,painite,taaffeite,grandidierite,musgravite,jadeite,red beryl/bixbite,poudretteite,serendibite,demantoid,tsavorite,hiddenite,sphene/titanite,andalusite,diopside,ammolite,moldavite,prehnite,seraphinite,dumortierite,padparadscha,paraiba"],
+["Name a weather event","rain,snow,thunderstorm/storm,sunshine/sunny,cloudy/clouds,wind/windy,fog,hail,thunder,lightning,tornado,hurricane,cyclone,drizzle,humidity/humid,heatwave,blizzard,frost,mist,rainbow,monsoon,typhoon,sleet,dew,haze,smog,sandstorm/dust storm,cloudburst,gale,breeze,flood,drought,freezing rain,hailstorm,whirlwind,waterspout,squall,ice storm,aurora/northern lights,heat lightning,graupel,virga,derecho,haboob,williwaw,chinook,sirocco,mistral,foehn,loo,noreaster,polar vortex,el nino,la nina,diamond dust,rime,hoarfrost,black ice,whiteout,microburst,downburst,supercell,dust devil,firenado/fire whirl,sundog/sun dog,moonbow,fogbow,halo,mammatus,shelf cloud,ball lightning,st elmos fire,thundersnow,petrichor,temperature inversion/inversion,noctilucent clouds,brocken spectre,mackerel sky"],
+["Name a body part","hand,eye,nose,head,leg,ear,mouth,heart,finger,foot,arm,hair,tooth/teeth,brain,lips/lip,stomach,knee,neck,back,toe,shoulder,elbow,chest,tongue,skin,nail,liver,lung/lungs,kidney,face,cheek,chin,forehead,eyebrow,eyelash,thumb,wrist,ankle,heel,hip,waist,thigh,calf,palm,bone,spine,skull,rib,muscle,blood,throat,navel/belly button,intestine,pancreas,gallbladder,appendix,bladder,spleen,jaw,gums,nostril,eyelid,armpit,knuckle,shin,pupil,iris,retina,cornea,eardrum,larynx,pharynx,esophagus/oesophagus,trachea,diaphragm,femur,tibia,fibula,patella/kneecap,clavicle/collarbone,sternum,scapula/shoulder blade,humerus,radius,ulna,pelvis,coccyx/tailbone,uvula,epiglottis,cochlea,thalamus,hypothalamus,pituitary gland,thymus,philtrum,lunula,glabella,popliteal fossa,hallux,purlicue,canthus,tragus,columella,frenulum,nape,septum,sacrum,hyoid,stapes,incus,malleus,medulla,cerebellum"],
+["Name a programming language","python,java,javascript/js,c,c++/cpp,c#/csharp,html,sql,php,ruby,go/golang,swift,kotlin,typescript/ts,r,rust,matlab,dart,perl,scala,bash/shell,assembly,haskell,lua,objective-c,visual basic/vb,fortran,cobol,pascal,julia,groovy,elixir,erlang,clojure,f#/fsharp,lisp,prolog,scheme,ocaml,delphi,ada,solidity,zig,nim,crystal,elm,smalltalk,apl,abap,vba,powershell,racket,d,haxe,coffeescript,actionscript,tcl,awk,sas,labview,verilog,vhdl,logo,basic,scratch,apex,mojo,carbon,gleam,odin,v,raku,forth,rexx,simula,algol,pl/i,modula-2,eiffel,idris,agda,coq,j,k,q,brainfuck,whitespace,malbolge,intercal,befunge,lolcode,chef,shakespeare,piet"],
+["Name a sea creature","shark,whale,dolphin,octopus,jellyfish,starfish/sea star,crab,sea turtle/turtle,seal,squid,lobster,shrimp/prawn,clownfish,seahorse,stingray/ray,eel,coral,oyster,clam,sea urchin,walrus,sea lion,orca/killer whale,blue whale,manta ray,swordfish,tuna,salmon,sardine,pufferfish/puffer,anglerfish,barracuda,mackerel,cod,narwhal,beluga,manatee,dugong,penguin,sea otter/otter,hammerhead,great white,whale shark,mussel,scallop,sponge,sea anemone/anemone,krill,plankton,nautilus,cuttlefish,flounder,halibut,marlin,grouper,snapper,moray eel,lionfish,parrotfish,triggerfish,sea cucumber,hermit crab,barnacle,conch,nudibranch/sea slug,mantis shrimp,giant squid,colossal squid,mola mola/sunfish,oarfish,frilled shark,goblin shark,gulper eel,viperfish,dragonfish,vampire squid,blobfish,coelacanth,leafy sea dragon,sea pen,sea butterfly,siphonophore,comb jelly,dumbo octopus,sea pig,yeti crab,pistol shrimp,decorator crab,pyrosome,salp,sea angel,lamprey,hagfish,wobbegong,sawfish,guitarfish"]
+];
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\+\+/g,'pp').replace(/#/g,'sharp').replace(/&/g,'and').replace(/^\s*the\s+/,'').replace(/[^a-z0-9]/g,'');
+const CATS=RAW.map(([prompt,s])=>{const items=s.split(',').map(x=>x.split('/').map(y=>y.trim())).filter(a=>a[0]);const map=new Map();items.forEach((a,i)=>a.forEach(n=>{const k=norm(n);if(k&&!map.has(k))map.set(k,i)}));return{prompt,items,map,N:items.length}});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const title=s=>s.replace(/\b[a-z]/g,c=>c.toUpperCase());
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+function lookup(cat,raw){const k=norm(raw);if(!k)return null;for(const t of[k,k.replace(/s$/,''),k.replace(/es$/,''),k.replace(/ies$/,'y'),k+'s'])if(cat.map.has(t))return{i:cat.map.get(t),fuzzy:false};if(k.length<5)return null;const lim=k.length>=9?2:1;let best=null,bd=9;for(const[key,i]of cat.map){if(key.length<4)continue;const d=lev(k,key);if(d<bd){bd=d;best=i}}return bd<=lim?{i:best,fuzzy:true}:null}
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const hashStr=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
+const now=new Date();const today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+const PARS=[4,3,5,4,4,3,4,5,4];
+function makeRound(seed){const r=rng(seed);const idx=[...CATS.keys()];for(let i=idx.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}return PARS.map((par,h)=>({cat:idx[h],par,len:Math.round(par===3?135+r()*50:par===4?350+r()*85:490+r()*60),shape:Math.floor(r()*1e9),ws:Math.round(r()*14),wd:r()*Math.PI*2}))}
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RAD=Math.PI/180;
+
+/* ---------- sound: procedural music + effects (Web Audio) ---------- */
+const SND=(()=>{const AC=window.AudioContext||window.webkitAudioContext;let ac=null,master,mus,sfx,rev,noiseB,on=store.get('rb_sound')!==0,timer=null,nextT=0,bar=0;
+const mtof=m=>440*Math.pow(2,(m-69)/12);
+function init(){if(ac||!AC)return;try{ac=new AC()}catch(e){return}master=ac.createGain();master.gain.value=on?1:0;master.connect(ac.destination);
+rev=ac.createConvolver();const L=ac.sampleRate*3.2,ib=ac.createBuffer(2,L,ac.sampleRate);for(let c=0;c<2;c++){const d=ib.getChannelData(c);for(let i=0;i<L;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/L,2.6)}rev.buffer=ib;const rg=ac.createGain();rg.gain.value=.45;rev.connect(rg);rg.connect(master);
+mus=ac.createGain();mus.gain.value=.13;const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;mus.connect(lp);lp.connect(master);lp.connect(rev);sfx=ac.createGain();sfx.gain.value=.6;sfx.connect(master);const sr=ac.createGain();sr.gain.value=.12;sfx.connect(sr);sr.connect(rev);
+noiseB=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const nd=noiseB.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+/* a soft bed of wind under everything */
+const w=ac.createBufferSource();w.buffer=noiseB;w.loop=true;const wf=ac.createBiquadFilter();wf.type='lowpass';wf.frequency.value=380;const wg=ac.createGain();wg.gain.value=.05;const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=.07;lg.gain.value=.03;lfo.connect(lg);lg.connect(wg.gain);w.connect(wf);wf.connect(wg);wg.connect(master);w.start();lfo.start();
+{const c=ac.createBufferSource();c.buffer=noiseB;c.loop=true;const cf=ac.createBiquadFilter();cf.type='bandpass';cf.frequency.value=650;cf.Q.value=.6;const cg=ac.createGain();cg.gain.value=.014;c.connect(cf);cf.connect(cg);cg.connect(master);c.start(.37)}
+nextT=ac.currentTime+.3;timer=setInterval(sched,200)}
+function tone(dest,type,f,t,dur,vol,atk=.008,rel){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+atk);if(rel){g.gain.setValueAtTime(vol,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+rel)}else g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+(rel||0)+.1);return o}
+function noise(dest,t,dur,vol,ftype,f,q=1,f2){const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseB;fl.type=ftype;fl.frequency.setValueAtTime(f,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+dur);fl.Q.value=q;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(fl);fl.connect(g);g.connect(dest);s.start(t,Math.random());s.stop(t+dur+.05)}
+/* slow, warm pad chords with a sparse music-box melody: Fmaj9 Em7 Dm9 Cmaj7 at 64 bpm */
+const CH=[[53,57,60,64,67],[52,55,59,62],[50,53,57,60,64],[48,55,59,64]],SC=[72,74,76,79,81,84,86];const BEAT=60/64,BAR=BEAT*4;
+function pad(m,t,d,v){[-.07,.07].forEach(dt=>{const o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.value=mtof(m)*(1+dt/100);o.detune.value=dt*100;f.type='lowpass';f.frequency.value=700;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+1.6);g.gain.setValueAtTime(v,t+d-.4);g.gain.linearRampToValueAtTime(0,t+d+1.8);o.connect(f);f.connect(g);g.connect(mus);o.start(t);o.stop(t+d+2)})}
+function bell(m,t,v){tone(mus,'sine',mtof(m),t,2.4,v,.01);tone(mus,'sine',mtof(m)*3,t,.5,v*.12,.005);tone(mus,'triangle',mtof(m-12),t,1.2,v*.2,.02)}
+function sched(){if(!ac)return;while(nextT<ac.currentTime+1){const t=nextT,c=CH[bar%4];c.forEach(m=>pad(m,t,BAR,.018));tone(mus,'sine',mtof(c[0]-12),t,BAR,.11,.8,1.2);
+const k=bar*7;for(let b=0;b<8;b++){if(((k+b*5)%7)<3){const n=SC[(k+b*3+bar)%SC.length];bell(n,t+b*BEAT/2+(b%2?.04:0),.055)}}
+if(bar%3===2){const bt=t+BEAT*(1+Math.random()*2);for(let i=0;i<3;i++){const f=2600+Math.random()*1400,o=tone(mus,'sine',f,bt+i*.11,.08,.025,.005);o.frequency.exponentialRampToValueAtTime(f*1.35,bt+i*.11+.07)}}
+bar++;nextT+=BAR}}
+const at=()=>ac.currentTime+.01;
+/* club strikes: woods ping, irons crack, wedges thud through turf, the putter taps */
+const fx={whoosh(){noise(sfx,at(),.3,.32,'bandpass',450,1.2,2600)},
+hit(club){const t=at();if(club==='PT'){tone(sfx,'sine',1150,t,.06,.3,.001);noise(sfx,t,.025,.18,'bandpass',2400,5);return}
+const wood=club==='1W'||club==='3W',wedge=club==='PW'||club==='SW'||club==='LW';
+noise(sfx,t,wood?.03:.022,wood?.9:.75,'highpass',wood?3500:3000);
+noise(sfx,t,wood?.16:.08,wood?.55:.45,'bandpass',wood?2700:wedge?1500:1900,wood?9:5);
+tone(sfx,'sine',wood?170:210,t,wood?.09:.06,.45,.002).frequency.exponentialRampToValueAtTime(90,t+.08);
+if(wood)tone(sfx,'sine',3100,t,.22,.05,.002);
+if(!wood)noise(sfx,t+.012,wedge?.22:.16,wedge?.32:.22,'lowpass',1300,.8);
+noise(sfx,t+.08,wood?.9:.6,wood?.06:.04,'bandpass',3200,2,700)},
+land(){const t=at();tone(sfx,'sine',120,t,.12,.3,.004);noise(sfx,t,.08,.12,'lowpass',700)},
+splash(){const t=at();noise(sfx,t,.9,.6,'lowpass',1400,.7,300);for(let i=0;i<6;i++)tone(sfx,'sine',500+Math.random()*700,t+.1+i*.07,.06,.1)},
+sand(){noise(sfx,at(),.35,.5,'bandpass',2600,.8,900)},
+thunk(){tone(sfx,'triangle',190,at(),.18,.35,.003);noise(sfx,at(),.3,.15,'bandpass',900,.6)},
+bad(){const t=at();tone(sfx,'sine',392,t,.35,.12);tone(sfx,'sine',311,t+.25,.5,.12)},
+blip(){tone(sfx,'sine',900,at(),.05,.06,.002)},
+cup(){const t=at();[0,.06,.11,.15].forEach((d,i)=>tone(sfx,'triangle',1300-i*150,t+d,.03,.08,.001));[72,76,79,84].forEach((m,i)=>bell(m,t+.3+i*.12,.09))},
+ooh(){const t=at(),s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseB;f.type='bandpass';f.frequency.setValueAtTime(420,t);f.frequency.linearRampToValueAtTime(760,t+.6);f.frequency.linearRampToValueAtTime(380,t+1.5);f.Q.value=2.5;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.32,t+.45);g.gain.linearRampToValueAtTime(0,t+1.6);s.connect(f);f.connect(g);g.connect(sfx);s.start(t,Math.random());s.stop(t+1.7)},
+claps(){const t=at();for(let i=0;i<16;i++)noise(sfx,t+Math.random()*1.1,.04,.1+Math.random()*.1,'bandpass',1600+Math.random()*1800,1.3)},
+cheer(n){const t=at();const k=n>1?70:28;for(let i=0;i<k;i++)noise(sfx,t+Math.random()*(n>1?2.4:1.3),.05,.14+Math.random()*.16,'bandpass',1500+Math.random()*2000,1.2);if(n>1)noise(sfx,t,2.6,.1,'bandpass',900,.5)}};
+function duck(){if(!ac)return;const t=ac.currentTime;mus.gain.cancelScheduledValues(t);mus.gain.setValueAtTime(.05,t);mus.gain.linearRampToValueAtTime(.13,t+3)}
+return{init,fx:new Proxy(fx,{get:(o,k)=>(...a)=>{if(ac&&on)try{o[k](...a)}catch(e){}}}),duck,
+toggle(){on=!on;store.set('rb_sound',on?1:0);init();if(ac){if(ac.state==='suspended')ac.resume();master.gain.setTargetAtTime(on?1:0,ac.currentTime,.05)}return on},get on(){return on},
+wake(){init();if(ac&&ac.state==='suspended')ac.resume()}}})();
+/* ---------- broadcast booth: two commentators. Lines queue and always finish; nothing cuts anyone off ---------- */
+const COMM=(()=>{let tts=null,voiceOn=store.get('rb_voice')!==0,tried=false,hideT=null,armed=false,Q=[],running=false,gen=0;
+const V={lead:{name:'Tom',voice:'rounded',rate:1.2,pitch:.88},col:{name:'Asha',voice:'buttery',rate:1.25,pitch:1.1}};
+const pick=a=>a[Math.floor(Math.random()*a.length)],wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function ensure(){if(tried)return tts;tried=true;try{tts=window.claude&&claude.use?await claude.use('tts'):null}catch(e){tts=null}return tts}
+function caption(l){const c=$('cap');if(!c)return;c.querySelector('b').textContent=V[l.who].name;c.querySelector('span').textContent=l.text;c.hidden=false;c.style.animation='none';void c.offsetWidth;c.style.animation='';clearTimeout(hideT)}
+function hideSoon(){clearTimeout(hideT);hideT=setTimeout(()=>{const c=$('cap');if(c&&!running)c.hidden=true},1600)}
+async function sayOne(l){caption(l);const g=gen;const est=700+l.text.length*50;if(!voiceOn){await wait(est);return}
+const v=await ensure();if(v){try{await v.speak(l.text,{voice:V[l.who].voice,rate:V[l.who].rate,language:'en'})}catch(e){if(e&&e.code==='not_granted')voiceOn=false;if(g===gen)await wait(est)}return}
+if(window.speechSynthesis&&speechSynthesis.getVoices().length){await new Promise(res=>{try{const u=new SpeechSynthesisUtterance(l.text);u.pitch=V[l.who].pitch;u.rate=V[l.who].rate;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,est*2.5)}catch(e){res()}});return}
+await wait(est)}
+let lastEnd=Date.now();async function run(){if(running||!armed)return;running=true;while(Q.length){const l=Q.shift();await sayOne(l);lastEnd=Date.now();if(Q.length)await wait(l.who===(Q[0]&&Q[0].who)?100:200)}running=false;lastEnd=Date.now();hideSoon()}
+/* queue: a new call drops lines that haven't started yet and were only filler (soft), then waits its turn */
+function play(lines,flush){lines=(lines||[]).filter(l=>l&&l.text);if(!lines.length)return;Q=flush?[]:Q.filter(x=>!x.soft);Q.push(...lines);if(Q.length>7)Q=Q.slice(-7);run()}
+function arm(){if(armed)return;armed=true;run()}
+addEventListener('pointerdown',arm,{passive:true});addEventListener('keydown',arm);
+return{pick,play,arm,quiet:()=>running||Q.length?0:Date.now()-lastEnd,busy:()=>running||Q.length>0,get voice(){return voiceOn},
+toggle(){voiceOn=!voiceOn;store.set('rb_voice',voiceOn?1:0);if(!voiceOn){gen++;try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}return voiceOn}}})();
+addEventListener('pointerdown',()=>SND.wake(),{passive:true});addEventListener('keydown',()=>SND.wake());
+
+/* ---------- clubs and lies ---------- */
+const CLUBS=[{n:'Driver',s:'1W',c:250,r:.12,h:.1},{n:'3 Wood',s:'3W',c:225,r:.1,h:.11},{n:'3 Iron',s:'3I',c:200,r:.07,h:.13},{n:'5 Iron',s:'5I',c:180,r:.06,h:.15},{n:'7 Iron',s:'7I',c:160,r:.05,h:.17},{n:'9 Iron',s:'9I',c:135,r:.04,h:.2},{n:'Pitching wedge',s:'PW',c:115,r:.03,h:.23,fin:1},{n:'Sand wedge',s:'SW',c:85,r:.02,h:.27,fin:1,sw:1},{n:'Lob wedge',s:'LW',c:50,r:.01,h:.34,fin:1,sw:1},{n:'Putter',s:'PT',c:40,r:0,h:0,fin:1,putt:1}];
+const LIES={tee:['Tee',1],fairway:['Fairway',1],cut:['First cut',.92],rough:['Rough',.8],sand:['Bunker',.5],green:['Green',1],fringe:['Fringe',.97]};
+function lieMod(lie,cl){if(cl.putt)return lie==='green'?1:lie==='fringe'?.9:lie==='fairway'||lie==='cut'?.7:.25;if(lie==='sand')return cl.sw?.85:.5;if(lie==='green')return .9;const m=LIES[lie][1];return cl.s==='1W'&&lie!=='tee'?m*.85:m}
+
+window.__rbOK=1;
+/* ---------- renderer, sky, light ---------- */
+const stage=$('stage');
+let Q=store.get('rb_q');if(Q==null||Q<0||Q>2)Q=(innerWidth<700||matchMedia('(pointer:coarse)').matches)?1:2;
+const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.62;
+stage.prepend(renderer.domElement);
+const scene=new T.Scene();
+const FOGC=new T.Color(0xc6dbec).multiplyScalar(1.75);scene.fog=new T.Fog(FOGC,160,1700);
+const cam=new T.PerspectiveCamera(48,1,.1,40000);
+const SUN=new T.Vector3().setFromSphericalCoords(1,T.MathUtils.degToRad(90-34),T.MathUtils.degToRad(205));
+/* sky dome: zenith blue to hazy horizon, with a sun glow; tone-mapped like the scene so the fog meets it seamlessly */
+const mkSky=s=>new T.Mesh(new T.SphereGeometry(s,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{zen:{value:new T.Color(0x2a6fc9).multiplyScalar(1.5)},hor:{value:FOGC},sunDir:{value:SUN}},
+vertexShader:`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+fragmentShader:`uniform vec3 zen,hor,sunDir;varying vec3 vW;void main(){vec3 d=normalize(vW-cameraPosition);float h=max(d.y,0.);vec3 c=mix(hor,zen,pow(h,.5));float s=max(dot(d,sunDir),0.);c+=vec3(1.,.93,.8)*(pow(s,900.)*40.+pow(s,12.)*.35);gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`}));
+const skyDome=mkSky(30000);scene.add(skyDome);
+{const pm=new T.PMREMGenerator(renderer),es=new T.Scene();es.add(mkSky(100));scene.environment=pm.fromScene(es).texture;pm.dispose()}
+scene.environmentIntensity=.55;
+const hemi=new T.HemisphereLight(0xd6e8ff,0x4c6a2c,.55);scene.add(hemi);
+const sun=new T.DirectionalLight(0xfff1dc,3.1);sun.castShadow=true;const SM=Q>1?4096:2048;sun.shadow.mapSize.set(SM,SM);Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:500});sun.shadow.bias=-.0003;sun.shadow.normalBias=.04;scene.add(sun,sun.target);
+const std=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.85,metalness:0},o));
+const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const ctex=(c,srgb=true)=>{const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;if(srgb)t.colorSpace=T.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t};
+/* normal map from a height function, tileable */
+function normalTex(N,hf,strength){const c=mkCanvas(N,N),g=c.getContext('2d'),id=g.createImageData(N,N),H=new Float32Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)H[y*N+x]=hf(x/N,y/N);
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){const l=H[y*N+(x+N-1)%N],r=H[y*N+(x+1)%N],u=H[((y+N-1)%N)*N+x],d=H[((y+1)%N)*N+x];let nx=(l-r)*strength,ny=(u-d)*strength,nz=1;const m=Math.hypot(nx,ny,nz);const i=(y*N+x)*4;id.data[i]=(nx/m*.5+.5)*255;id.data[i+1]=(ny/m*.5+.5)*255;id.data[i+2]=(nz/m*.5+.5)*255;id.data[i+3]=255}
+g.putImageData(id,0,0);return ctex(c,false)}
+const rnd=rng(77);const PH=[...Array(24)].map(()=>rnd()*6.28);
+const grassNormal=normalTex(256,(u,v)=>{let h=0;for(let k=0;k<12;k++){const fx=1+Math.floor(rnd()*24),fy=1+Math.floor(rnd()*24);h+=Math.sin((u*fx+v*fy)*6.283+PH[k])/(k+2)}return h+rnd()*.35},2.2);
+const waterNormal=normalTex(256,(u,v)=>{let h=0;for(let k=0;k<10;k++){const fx=2+(k*3)%11,fy=1+(k*5)%9;h+=Math.sin((u*fx+v*fy)*6.283+PH[k+5])/(1+k*.6)}return h},3);
+const noiseCanvas=(N,cols,n,sz)=>{const c=mkCanvas(N,N),g=c.getContext('2d');g.fillStyle=cols[0];g.fillRect(0,0,N,N);for(let i=0;i<n;i++){g.fillStyle=cols[1+Math.floor(Math.random()*(cols.length-1))];g.fillRect(Math.random()*N,Math.random()*N,sz,sz*1.5)}return c};
+const NZ=noiseCanvas(128,['rgba(0,0,0,0)','rgba(20,50,10,.16)','rgba(200,235,150,.1)','rgba(30,60,15,.1)'],2600,1.2);
+const SANDN=noiseCanvas(128,['rgba(0,0,0,0)','rgba(120,95,50,.22)','rgba(255,245,215,.25)','rgba(150,120,70,.15)'],4000,1);
+const roughTile=ctex(noiseCanvas(256,['#4b7a2f','#3f6c27','#5a8a39','#44742b','#628f3f'],7000,2));roughTile.repeat.set(1400,1400);
+const holeG=new T.Group();scene.add(holeG);const clouds=new T.Group();scene.add(clouds);
+
+/* ---------- real textures + HDR skies (loaded from the game's own files) ---------- */
+const px1=(r,g,b)=>{const t=new T.DataTexture(new Uint8Array([r,g,b,255]),1,1);t.needsUpdate=true;return t};
+const DET={tGrassC:{value:px1(255,255,255)},tSandC:{value:px1(226,207,158)},tSandN:{value:px1(128,128,255)},tMask:{value:px1(0,0,0)},grassAvg:{value:new T.Vector3(1,1,1)},grassLum:{value:1},sandTint:{value:new T.Vector3(1,1,1)},detailK:{value:0}};
+let grassN=null,outerMat=null,terrMat=null;
+const SKIES={sunny:{n:'Sunny',f:'assets/sky_sunny.png',sunI:3,sunC:0xfff2de,hemi:.15,envI:.9,bgI:1,exp:.52,blade:.8,minEl:18},
+cloudy:{n:'Cloudy',f:'assets/sky_cloudy.png',sunI:1.9,sunC:0xfff4e6,hemi:.25,envI:1,bgI:1,exp:.58,blade:.75,minEl:28,bg:false,zen:0x7c94ad,hor:0xc5cfd8},
+evening:{n:'Evening',f:'assets/sky_evening.png',sunI:2.2,sunC:0xffa865,hemi:.1,envI:1.6,bgI:1.5,exp:.9,blade:.32,minEl:9}};
+let skyKey=SKIES[store.get('rb_sky')]?store.get('rb_sky'):'sunny';const HDR={};
+const ASSETS=[['assets/grass_col.jpg',1300304],['assets/grass_nrm.jpg',2179603],['assets/sand_col.jpg',734141],['assets/sand_nrm.jpg',985379],['assets/sky_sunny.png',988315],['assets/sky_cloudy.png',1284235],['assets/sky_evening.png',869263]];
+const TOTAL=ASSETS.reduce((a,b)=>a+b[1],0);let got=0;
+function loadUI(){const el=$('load');if(!el)return;if(got>=TOTAL*.999){el.hidden=true;return}el.hidden=false;el.textContent=`Loading real grass, sand and sky… ${(got/1048576).toFixed(1)} of ${(TOTAL/1048576).toFixed(1)} MB`}
+async function fetchBuf(url){const r=await fetch(url);if(!r.ok)throw new Error('missing '+url);if(!r.body){const b=await r.arrayBuffer();got+=b.byteLength;loadUI();return b}const rd=r.body.getReader(),parts=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;got+=value.length;loadUI()}const out=new Uint8Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out.buffer}
+async function texFrom(url,srgb){const b=await fetchBuf(url);const u=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));const t=await new T.TextureLoader().loadAsync(u);URL.revokeObjectURL(u);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();t.channel=1;return t}
+/* skies are stored as RGBE in a plain PNG: top half holds the colour, bottom half the shared exponent */
+async function hdrFrom(key){const b=await fetchBuf(SKIES[key].f);const bm=await createImageBitmap(new Blob([b],{type:'image/png'}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});const cv=mkCanvas(bm.width,bm.height),cg=cv.getContext('2d',{willReadFrequently:true});cg.drawImage(bm,0,0);const W2=bm.width,H2=bm.height/2,id=cg.getImageData(0,0,W2,H2*2).data;
+const fd=new Float32Array(W2*H2*4);for(let i=0;i<W2*H2;i++){const E=id[(W2*H2+i)*4];if(E===0){fd[i*4+3]=1;continue}const f=Math.pow(2,E-128)/256;fd[i*4]=(id[i*4]+.5)*f;fd[i*4+1]=(id[i*4+1]+.5)*f;fd[i*4+2]=(id[i*4+2]+.5)*f;fd[i*4+3]=1}
+const d={data:fd,width:W2,height:H2};const t=new T.DataTexture(fd,W2,H2,T.RGBAFormat,T.FloatType);t.colorSpace=T.LinearSRGBColorSpace;t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false;t.flipY=false;t.mapping=T.EquirectangularReflectionMapping;t.needsUpdate=true;
+const w=d.width,h=d.height,ch=Math.round(d.data.length/(w*h)),px=(x,y)=>{const i=(y*w+x)*ch;return[d.data[i],d.data[i+1],d.data[i+2]]};let best=-1,bx=0,by=0;const hor=[0,0,0];let hn=0;
+for(let y=Math.floor(h*.5);y<h;y++)for(let x=0;x<w;x+=2){const c=px(x,y),l=c[0]*.2126+c[1]*.7152+c[2]*.0722;if(l>best){best=l;bx=x;by=y}const v=(y+.5)/h;if(v>.52&&v<.57&&l<20){hor[0]+=c[0];hor[1]+=c[1];hor[2]+=c[2];hn++}}
+const u=(bx+.5)/w,v=(by+.5)/h,el=(v-.5)*Math.PI,a=(u-.5)*2*Math.PI;const sun=new T.Vector3(Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el));
+const pm=new T.PMREMGenerator(renderer);const env=pm.fromEquirectangular(t).texture;pm.dispose();return{tex:t,env,sun,hor:new T.Color(hor[0]/hn,hor[1]/hn,hor[2]/hn)}}
+function applySky(){const S=SKIES[skyKey],H=HDR[skyKey];if(!H)return;scene.environment=H.env;scene.environmentIntensity=S.envI;const own=S.bg!==false;scene.background=own?H.tex:null;scene.backgroundIntensity=S.bgI;scene.backgroundBlurriness=0;skyDome.visible=!own;clouds.visible=!own;
+const az=Math.atan2(H.sun.z,H.sun.x),el=Math.max(Math.asin(clamp(H.sun.y,-1,1)),S.minEl*RAD);SUN.set(Math.cos(az)*Math.cos(el),Math.sin(el),Math.sin(az)*Math.cos(el));
+sun.color.set(S.sunC);sun.intensity=S.sunI;hemi.intensity=S.hemi;if(own)FOGC.copy(H.hor).multiplyScalar(S.bgI);else{FOGC.set(S.hor).multiplyScalar(1.6);skyDome.material.uniforms.zen.value.set(S.zen).multiplyScalar(1.35)}scene.fog.color.copy(FOGC);renderer.toneMappingExposure=S.exp;grassMat.uniforms.lightK.value=S.blade;
+waters.forEach(w=>{w.material.uniforms.sunDirection.value.copy(SUN);w.material.uniforms.sunColor.value.set(S.sunC)})}
+async function loadAssets(){loadUI();try{const[gc,gn,sc,sn]=await Promise.all([texFrom(ASSETS[0][0],true),texFrom(ASSETS[1][0],false),texFrom(ASSETS[2][0],true),texFrom(ASSETS[3][0],false)]);
+DET.tGrassC.value=gc;DET.tSandC.value=sc;DET.tSandN.value=sn;DET.grassAvg.value.set(.1146,.2172,.0216);DET.grassLum.value=.1146*.2126+.2172*.7152+.0216*.0722;DET.sandTint.value.set(1.12,1.1,1.08);DET.detailK.value=1;grassN=gn;if(terrMat){terrMat.normalMap=gn;terrMat.needsUpdate=true}
+if(outerMat){const o=gc.clone();o.channel=0;o.repeat.set(3000,3000);o.needsUpdate=true;outerMat.map=o;outerMat.color.setRGB(.62,.66,.55);outerMat.needsUpdate=true}}catch(e){console.warn('textures',e)}
+const order=[skyKey,...Object.keys(SKIES).filter(k=>k!==skyKey)];for(const k of order){try{HDR[k]=await hdrFrom(k);if(k===skyKey)applySky()}catch(e){console.warn('sky',k,e)}}got=TOTAL;loadUI()}
+
+/* ---------- golfer ---------- */
+function limb(a,b,r,mat){const d=new T.Vector3().subVectors(b,a),m=new T.Mesh(new T.CylinderGeometry(r,r*.9,d.length(),12),mat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return m}
+const golfer=new T.Group(),torso=new T.Group(),lean=new T.Group(),swingG=new T.Group(),clubG=new T.Group();
+{const skin=std(0xd9a07a,{roughness:.6}),shirt=std(0x1d3a6b,{roughness:.8}),pants=std(0xc2ad84,{roughness:.9}),capM=std(0xf5f5f2,{roughness:.7}),shoe=std(0xf2f2f2,{roughness:.5}),metal=std(0xc9d0d6,{roughness:.25,metalness:.9}),dark=std(0x222222,{roughness:.6});const V=(x,y,z)=>new T.Vector3(x,y,z);
+[-1,1].forEach(sx=>{golfer.add(limb(V(.24*sx,1.6,0),V(.27*sx,.9,.2),.18,pants),limb(V(.27*sx,.9,.2),V(.27*sx,.12,0),.15,pants));const kn=new T.Mesh(new T.SphereGeometry(.16,10,8),pants);kn.position.set(.27*sx,.9,.2);golfer.add(kn)});
+[-.27,.27].forEach(x=>{const s=new T.Mesh(new T.BoxGeometry(.28,.16,.52),shoe);s.position.set(x,.08,.07);golfer.add(s)});
+torso.position.y=1.55;torso.rotation.x=.35;golfer.add(torso);
+const hips=new T.Mesh(new T.CylinderGeometry(.38,.36,.3,16),pants);hips.position.y=.08;torso.add(hips);
+const body=new T.Mesh(new T.CylinderGeometry(.46,.38,1.15,18),shirt);body.position.y=.78;torso.add(body);
+const sh=new T.Mesh(new T.SphereGeometry(.46,18,12),shirt);sh.scale.set(1,.42,.85);sh.position.y=1.34;torso.add(sh);
+const neck=new T.Mesh(new T.CylinderGeometry(.13,.15,.25,12),skin);neck.position.y=1.5;torso.add(neck);
+const head=new T.Mesh(new T.SphereGeometry(.34,28,20),skin);head.scale.set(.92,1.08,1);head.position.y=1.86;torso.add(head);
+const cap=new T.Mesh(new T.SphereGeometry(.36,24,12,0,Math.PI*2,0,Math.PI*.5),capM);cap.position.y=1.92;torso.add(cap);
+const brim=new T.Mesh(new T.CylinderGeometry(.3,.3,.04,24,1,false,-Math.PI/2,Math.PI),capM);brim.position.set(0,1.93,.22);torso.add(brim);
+lean.position.y=1.2;lean.rotation.x=-.5;torso.add(lean);lean.add(swingG);
+swingG.add(limb(V(-.44,0,0),V(-.04,-1.12,.02),.11,shirt),limb(V(.44,0,0),V(.04,-1.12,.02),.11,shirt));
+const glove=new T.Mesh(new T.SphereGeometry(.13,12,12),capM);glove.position.set(0,-1.15,0);swingG.add(glove);
+clubG.position.set(0,-1.12,0);swingG.add(clubG);clubG.add(limb(V(0,0,0),V(0,-1.55,0),.025,metal),limb(V(0,.1,0),V(0,-.38,0),.04,dark));
+const ch=new T.Mesh(new T.BoxGeometry(.34,.1,.16),std(0x2e3238,{roughness:.3,metalness:.8}));ch.position.set(.12,-1.55,0);clubG.add(ch);
+golfer.scale.setScalar(.53);golfer.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(golfer)}
+const setSwing=th=>{swingG.rotation.z=th;clubG.rotation.z=th<0?th*.6:th*.35;torso.rotation.y=th*.4};
+const ball=new T.Mesh(new T.SphereGeometry(.12,24,18),std(0xffffff,{roughness:.3,emissive:0x333333}));ball.castShadow=true;scene.add(ball);
+
+/* ---------- aim marker, putt line, effects ---------- */
+const tgt=new T.Group();const tgtMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthTest:false,depthWrite:false,toneMapped:false});
+const tRing=new T.Mesh(new T.RingGeometry(2.4,3.1,56),tgtMat);tRing.rotation.x=-Math.PI/2;tgt.add(tRing);const tDot=new T.Mesh(new T.CircleGeometry(.6,24),tgtMat);tDot.rotation.x=-Math.PI/2;tgt.add(tDot);tgt.renderOrder=20;tRing.renderOrder=tDot.renderOrder=20;scene.add(tgt);
+const AIMN=160,aimGeo=new T.BufferGeometry();aimGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(AIMN*3),3));
+const aimLine=new T.Line(aimGeo,new T.LineDashedMaterial({color:0xffffff,dashSize:1.2,gapSize:.9,transparent:true,opacity:.9,depthTest:false,toneMapped:false}));aimLine.renderOrder=20;aimLine.frustumCulled=false;scene.add(aimLine);
+const fx=new T.Mesh(new T.RingGeometry(.3,.8,40),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));fx.rotation.x=-Math.PI/2;scene.add(fx);
+const pinCanvas=mkCanvas(256,128);const pinTex=new T.CanvasTexture(pinCanvas);pinTex.colorSpace=T.SRGBColorSpace;
+const pinSprite=new T.Sprite(new T.SpriteMaterial({map:pinTex,fog:false,depthTest:false,transparent:true,toneMapped:false}));pinSprite.material.sizeAttenuation=false;pinSprite.scale.set(.15,.075,1);pinSprite.renderOrder=30;scene.add(pinSprite);
+function drawPin(y){const g=pinCanvas.getContext('2d');g.clearRect(0,0,256,128);g.fillStyle='rgba(16,34,26,.88)';g.strokeStyle='#d6c07e';g.lineWidth=4;g.beginPath();g.roundRect?g.roundRect(30,8,196,74,37):g.rect(30,8,196,74);g.fill();g.stroke();g.beginPath();g.moveTo(112,80);g.lineTo(128,112);g.lineTo(144,80);g.fill();g.fillStyle='#c94a3b';g.beginPath();g.moveTo(60,22);g.lineTo(96,34);g.lineTo(60,46);g.fill();g.fillStyle='#e9e4d4';g.fillRect(56,22,5,48);g.fillStyle='#f1ede2';g.font='900 40px "M PLUS Rounded 1c",sans-serif';g.textBaseline='middle';g.fillText(y+' y',106,46);pinTex.needsUpdate=true}
+/* soft billboard clouds */
+const cloudTex=(()=>{const c=mkCanvas(512,256),g=c.getContext('2d');for(let i=0;i<46;i++){const x=70+Math.random()*372,y=120+Math.sin((x-70)/372*Math.PI)*-55+Math.random()*40,r=26+Math.random()*48,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.55)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,7);g.fill()}const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t})();
+
+/* ---------- hole layout (seeded) ---------- */
+let HL=null,flag=null,flagBase=null,waters=[];
+const smooth=t=>t*t*(3-2*t),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const curveAt=t=>new T.Vector3(HL.bend*smooth(t)+HL.wig*Math.sin(t*Math.PI),0,t*HL.len);
+const tanAt=t=>curveAt(Math.min(1,t+.004)).sub(curveAt(Math.max(0,t-.004))).normalize();
+const nrmAt=t=>{const g=tanAt(t);return new T.Vector3(g.z,0,-g.x)};
+function nearest(x,z,pts=HL.pts){let bd=1e9,bt=0;for(const p of pts){const d=(p.x-x)**2+(p.z-z)**2;if(d<bd){bd=d;bt=p.t}}return{dc:Math.sqrt(bd),t:bt}}
+/* normalised blob radius: <1 inside. Shape wobble matches the painted outline */
+function elQ(e,x,z){const dx=x-e.c.x,dz=z-e.c.z,a=(dx*e.u.x+dz*e.u.z)/e.ra,b=(-dx*e.u.z+dz*e.u.x)/e.rb,an=Math.atan2(b,a);return Math.hypot(a,b)/(1+Math.sin(an*3+e.ph)*e.wob+Math.sin(an*5+e.ph*2)*e.wob*.5)}
+function blobPts(e,k,n=64){const out=[];for(let i=0;i<n;i++){const an=i/n*Math.PI*2,j=1+Math.sin(an*3+e.ph)*e.wob+Math.sin(an*5+e.ph*2)*e.wob*.5,a=Math.cos(an)*e.ra*k*j,b=Math.sin(an)*e.rb*k*j;out.push([e.c.x+e.u.x*a-e.u.z*b,e.c.z+e.u.z*a+e.u.x*b])}return out}
+function hRaw(x,z){const t=clamp(z/HL.len);return HL.elev*t+HL.ua*Math.sin(x*.045+HL.p1)*Math.cos(z*.038+HL.p2)+HL.ua*.6*Math.sin((x*.5+z)*.07+HL.p3)+.22*Math.sin(x*.21+z*.17+HL.p4)}
+function hAt(x,z){let h=hRaw(x,z);
+const{dc}=nearest(x,z,HL.cpts),k=clamp((dc-HL.ob-14)/90);if(k>0)h+=k*k*(Math.sin(x*.012)+Math.sin(z*.009+1.3)+Math.sin((x+z)*.017)*.6+1.8)*10;
+const tb=Math.max(Math.abs(x)/7,Math.abs(z+1)/5.5);if(tb<1.7){const w=smooth(clamp((1.7-tb)/.7));h=h*(1-w)+(HL.teeH)*w}
+const dp=Math.hypot(x-HL.pin.x,z-HL.pin.z),R=HL.gr+8;if(dp<R){const gx=x-HL.pin.x,gz=z-HL.pin.z,gh=HL.pinH+HL.gx*gx+HL.gz*gz+.14*Math.sin(gx*.33+HL.p5)*Math.cos(gz*.29+HL.p4),w=smooth(clamp((R-dp)/8));h=h*(1-w)+gh*w}
+for(const e of HL.water){const q=elQ(e,x,z);if(q<1.7){const w=smooth(clamp((1.7-q)/.25));h=h*(1-w)+e.h0*w;if(q<1)h=e.h0-1.7*smooth(clamp((1-q)/.45))}}
+for(const e of HL.bunkers){const q=elQ(e,x,z);if(q<1.3){if(q<1)h-=.55*smooth(clamp((1-q)/.3));const lb=1-Math.abs(q-1.06)/.22;if(lb>0)h+=.2*smooth(lb)}}
+return h}
+function genHole(H){const r=rng(H.shape),par=H.par;HL={len:H.len,par,bend:(r()-.5)*H.len*(par===3?.06:.32),wig:(r()-.5)*H.len*.05,fw:par===3?13:15+r()*4,ob:58,gr:14+r()*3,bunkers:[],water:[],trees:[],r,elev:(r()-.5)*(par===3?16:10),ua:.8+r()*1.1,p1:r()*6,p2:r()*6,p3:r()*6,p4:r()*6,p5:r()*6};
+HL.pts=[];for(let i=0;i<=240;i++){const t=i/240,p=curveAt(t);HL.pts.push({x:p.x,z:p.z,t})}HL.cpts=HL.pts.filter((p,i)=>i%4===0);
+HL.pin=curveAt(1);HL.f0=par===3?Math.max(.6,1-(HL.gr+28)/H.len):Math.min(.38,100/H.len);HL.f1=1-(HL.gr-3)/H.len;
+const ga=r()*Math.PI*2,gs=.016+r()*.02;HL.gx=Math.cos(ga)*gs;HL.gz=Math.sin(ga)*gs;
+const ap=tanAt(1).negate();const rot=(v,a)=>new T.Vector3(v.x*Math.cos(a)+v.z*Math.sin(a),0,-v.x*Math.sin(a)+v.z*Math.cos(a));
+const B=(c,u,ra,rb)=>({c,u,ra,rb,ph:r()*6,wob:.1});
+[-38,38,-95,95,170].sort(()=>r()-.5).slice(0,2+(r()<.6?1:0)).forEach(a=>{const d=rot(ap,a*RAD),c=HL.pin.clone().addScaledVector(d,HL.gr+4.5+r()*2);HL.bunkers.push(B(c,new T.Vector3(d.z,0,-d.x),6+r()*4,3.2+r()*1.6))});
+if(par>3){const n=1+(r()<.6?1:0);let side=r()<.5?1:-1;for(let k=0;k<n;k++){const t=(225+r()*45)/H.len;HL.bunkers.push(B(curveAt(t).addScaledVector(nrmAt(t),side*(HL.fw+r()*5)),tanAt(t),10+r()*6,4+r()*2.5));side=-side}
+if(par===5){const t=1-(95+r()*30)/H.len;HL.bunkers.push(B(curveAt(t).addScaledVector(nrmAt(t),(r()<.5?1:-1)*(HL.fw-2)),tanAt(t),8+r()*5,3.5+r()*2))}
+const w=r();if(w<.35){const t=.38+r()*.28,s=r()<.5?1:-1;HL.water.push({c:curveAt(t).addScaledVector(nrmAt(t),s*(HL.fw+18+r()*10)),u:tanAt(t),ra:28+r()*16,rb:11+r()*6,ph:r()*6,wob:.08})}
+else if(w<.55&&par===5){const t=.5+r()*.12;HL.water.push({c:curveAt(t),u:nrmAt(t),ra:HL.fw+22,rb:6.5+r()*2,ph:r()*6,wob:.05,creek:1})}}
+else if(r()<.45){const t=1-(HL.gr+17)/H.len;HL.water.push({c:curveAt(t),u:nrmAt(t),ra:30,rb:7.5,ph:r()*6,wob:.05,creek:1})}
+if(HL.water.length)HL.water.forEach(e=>{e.h0=hRaw(e.c.x,e.c.z);e.level=e.h0-.14});
+HL.pinH=hRaw(HL.pin.x,HL.pin.z)+.55;HL.teeH=hRaw(0,0)+.5;
+HL.path=par>3?{off:(r()<.5?1:-1)*(HL.fw+26)}:null;
+for(let i=0;i<Math.round(H.len/1.5);i++){const t=-.05+r()*1.14,s=r()<.5?1:-1,band=r();const d=band<.22?HL.fw+12+r()*(HL.ob-HL.fw-14):HL.ob+3+r()*80;const tc=clamp(t);const c=curveAt(tc).addScaledVector(nrmAt(tc),d*s);if(t>1)c.addScaledVector(tanAt(1),(t-1)*300);if(t<0)c.addScaledVector(tanAt(0),t*300);
+if(c.distanceTo(HL.pin)<HL.gr+14||Math.hypot(c.x,c.z)<16)continue;if(HL.water.some(e=>elQ(e,c.x,c.z)<1.5)||HL.bunkers.some(e=>elQ(e,c.x,c.z)<1.6))continue;if(HL.path&&Math.abs(nearest(c.x,c.z,HL.cpts).dc-Math.abs(HL.path.off))<4)continue;HL.trees.push({x:c.x,z:c.z,s:.75+r()*.75,k:r()<.35?1:0})}
+const xs=HL.pts.map(p=>p.x);HL.minx=Math.min(...xs)-HL.ob-95;HL.maxx=Math.max(...xs)+HL.ob+95;HL.minz=-115;HL.maxz=H.len+135;HL.W=HL.maxx-HL.minx;HL.L=HL.maxz-HL.minz}
+function lieAt(x,z){const dp=Math.hypot(x-HL.pin.x,z-HL.pin.z);if(dp<=HL.gr)return'green';if(HL.water.some(e=>elQ(e,x,z)<.97))return'water';if(HL.bunkers.some(e=>elQ(e,x,z)<1))return'sand';if(dp<=HL.gr+2.5)return'fringe';const{dc,t}=nearest(x,z);if(dc>HL.ob)return'ob';if(t>=HL.f0&&dc<=HL.fw)return'fairway';if(t>=HL.f0-.02&&dc<=HL.fw+4)return'cut';if(Math.abs(x)<6&&Math.abs(z+1)<4.5)return'fairway';return'rough'}
+
+/* ---------- paint the course into a texture (and a grass-length map) ---------- */
+function curvePath(g,t0,t1,off=0){g.beginPath();let f=1;for(const p of HL.pts){if(p.t<t0||p.t>t1)continue;let x=p.x,z=p.z;if(off){const n=nrmAt(p.t);x+=n.x*off;z+=n.z*off}f?g.moveTo(x,z):g.lineTo(x,z);f=0}}
+function strokeC(g,t0,t1,w,s,off=0){curvePath(g,t0,t1,off);g.lineWidth=w;g.strokeStyle=s;g.lineCap='round';g.lineJoin='round';g.stroke()}
+function blobPath(g,e,k){g.beginPath();blobPts(e,k).forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()}
+function paintCourse(g,P,detail,s){const mk=(fn)=>{if(!detail)return;const c=mkCanvas(g.canvas.width,g.canvas.height),t=c.getContext('2d');t.setTransform(g.getTransform());fn(t);g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(c,0,0);g.restore()};
+const pat=(c,sc)=>{const p=g.createPattern(c,'repeat');p.setTransform(new DOMMatrix().scale(sc));return p};
+g.fillStyle=P.ob;g.fillRect(HL.minx,HL.minz,HL.W,HL.L);strokeC(g,0,1,HL.ob*2,P.rough);
+if(detail){g.fillStyle=pat(NZ,.22);g.fillRect(HL.minx,HL.minz,HL.W,HL.L)}
+if(HL.path)strokeC(g,.03,.96,2.6,P.path,HL.path.off);
+strokeC(g,HL.f0-.02,1,(HL.fw+4)*2,P.cut);
+if(detail)mk(t=>{strokeC(t,HL.f0,HL.f1,HL.fw*2,'#fff');t.globalCompositeOperation='source-in';let alt=0;for(let tt=HL.f0-.03;tt<1;tt+=10/HL.len){const a=curveAt(tt),b=curveAt(Math.min(1,tt+10/HL.len)),na=nrmAt(tt),nb=nrmAt(Math.min(1,tt+10/HL.len));t.beginPath();t.moveTo(a.x+na.x*70,a.z+na.z*70);t.lineTo(b.x+nb.x*70,b.z+nb.z*70);t.lineTo(b.x-nb.x*70,b.z-nb.z*70);t.lineTo(a.x-na.x*70,a.z-na.z*70);t.closePath();t.fillStyle=alt++%2?P.fw1:P.fw2;t.fill()}
+for(let o=-HL.fw;o<HL.fw;o+=6)if(((o+HL.fw)/6|0)%2){strokeC(t,HL.f0-.05,1,6,'rgba(255,255,255,.05)',o+3)}t.fillStyle=pat(NZ,.18);t.fillRect(HL.minx,HL.minz,HL.W,HL.L)});
+else strokeC(g,HL.f0,HL.f1,HL.fw*2,P.fw1);
+g.fillStyle=P.tee;g.fillRect(-6,-5.5,12,9);
+HL.water.forEach(e=>{g.fillStyle=P.shore;blobPath(g,e,1.07);g.fill();g.fillStyle=P.bed;blobPath(g,e,.98);g.fill()});
+const pin=HL.pin;g.fillStyle=P.cut;g.beginPath();g.arc(pin.x,pin.z,HL.gr+2.5,0,7);g.fill();
+if(detail)mk(t=>{t.fillStyle='#fff';t.beginPath();t.arc(pin.x,pin.z,HL.gr,0,7);t.fill();t.globalCompositeOperation='source-in';const ap=tanAt(1);t.save();t.translate(pin.x,pin.z);t.rotate(Math.atan2(ap.z,ap.x));for(let o=-HL.gr-2,k=0;o<HL.gr+2;o+=2.4,k++){t.fillStyle=k%2?P.gr1:P.gr2;t.fillRect(-30,o,60,2.4)}t.restore();t.fillStyle=pat(NZ,.12);t.fillRect(HL.minx,HL.minz,HL.W,HL.L)});
+else{g.fillStyle=P.gr1;g.beginPath();g.arc(pin.x,pin.z,HL.gr,0,7);g.fill()}
+HL.bunkers.forEach(e=>{g.fillStyle=P.lip;blobPath(g,e,1.08);g.fill();g.fillStyle=P.sand;blobPath(g,e,1);g.fill();if(detail){g.fillStyle=pat(SANDN,.1);g.fill();g.strokeStyle='rgba(120,95,55,.35)';g.lineWidth=.6;blobPath(g,e,.97);g.stroke()}})}
+const MASK={ob:'#ff0000',rough:'#ff0000',path:'#000000',cut:'#e60000',fw1:'#d20000',fw2:'#d20000',tee:'#d20000',shore:'#200000',bed:'#000000',gr1:'#780000',gr2:'#780000',lip:'#c80000',sand:'#00ff00'};
+const PAL={ob:'#3b5f27',rough:'#46702e',path:'#aaa596',cut:'#55833a',fw1:'#6b9a47',fw2:'#5e8c3e',tee:'#669545',shore:'#565b34',bed:'#33402a',gr1:'#73a852',gr2:'#689d4a',lip:'#50742f',sand:'#d9c899'};
+const LEN={ob:'#ff0000',rough:'#ff0000',path:'#000',cut:'#8c0000',fw1:'#3c0000',fw2:'#3c0000',tee:'#3c0000',shore:'#300000',bed:'#000',gr1:'#000',gr2:'#000',lip:'#a00000',sand:'#000'};
+let albedo=null,glen=null;
+function glenAt(x,z){if(!glen)return 0;const px=Math.floor((x-HL.minx)*glen.s),py=Math.floor((z-HL.minz)*glen.s);if(px<0||py<0||px>=glen.w||py>=glen.h)return 255;return glen.d[(py*glen.w+px)*4]}
+
+/* ---------- build the 3D hole ---------- */
+function disposeG(o){o.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material){(Array.isArray(m.material)?m.material:[m.material]).forEach(mt=>{if(mt===outerMat)return;if(mt.map&&mt.map!==roughTile&&mt.map!==cloudTex&&mt.map!==albedo)mt.map.dispose();mt.dispose()})}})}
+function post(x,z,h,c,r=.12){const m=new T.Mesh(new T.CylinderGeometry(r,r,h,10),std(c));m.position.set(x,hAt(x,z)+h/2-.05,z);m.castShadow=true;holeG.add(m)}
+function buildHole(){const H=G.holes[G.h];genHole(H);
+while(holeG.children.length){const o=holeG.children.pop();disposeG(o)}waters=[];
+/* albedo */
+const s=Math.min((Q>1?4096:Q>0?3072:2048)/HL.W,(Q>1?4096:Q>0?3072:2048)/HL.L);const ac=mkCanvas(Math.ceil(HL.W*s),Math.ceil(HL.L*s)),ag=ac.getContext('2d');ag.setTransform(s,0,0,s,-HL.minx*s,-HL.minz*s);paintCourse(ag,PAL,true,s);
+if(albedo)albedo.dispose();albedo=ctex(ac);albedo.wrapS=albedo.wrapT=T.ClampToEdgeWrapping;HL.albedoCanvas=ac;HL.as=s;
+const gc=mkCanvas(Math.ceil(HL.W),Math.ceil(HL.L)),gg=gc.getContext('2d',{willReadFrequently:true});gg.setTransform(1,0,0,1,-HL.minx,-HL.minz);paintCourse(gg,LEN,false,1);glen={s:1,w:gc.width,h:gc.height,d:gg.getImageData(0,0,gc.width,gc.height).data};
+const mc=mkCanvas(Math.ceil(HL.W*2),Math.ceil(HL.L*2)),mg=mc.getContext('2d');mg.setTransform(2,0,0,2,-HL.minx*2,-HL.minz*2);paintCourse(mg,MASK,false,2);if(DET.tMask.value.isCanvasTexture)DET.tMask.value.dispose();const mt=ctex(mc,false);mt.wrapS=mt.wrapT=T.ClampToEdgeWrapping;DET.tMask.value=mt;
+/* terrain */
+const step=[3,2.2,1.6][Q],nx=Math.ceil(HL.W/step),nz=Math.ceil(HL.L/step);const geo=new T.PlaneGeometry(HL.W,HL.L,nx,nz);geo.rotateX(-Math.PI/2);geo.translate(HL.minx+HL.W/2,0,HL.minz+HL.L/2);
+const pa=geo.attributes.position;for(let i=0;i<pa.count;i++)pa.setY(i,hAt(pa.getX(i),pa.getZ(i)));geo.computeVertexNormals();
+const uv=geo.attributes.uv.array,u1=new Float32Array(uv.length);for(let i=0;i<uv.length;i+=2){u1[i]=uv[i]*HL.W/2.5;u1[i+1]=uv[i+1]*HL.L/2.5}geo.setAttribute('uv1',new T.BufferAttribute(u1,2));
+grassNormal.channel=1;const tm=std(0xffffff,{map:albedo,normalMap:grassN||grassNormal,normalScale:new T.Vector2(.75,.75),roughness:.93});terrMat=tm;
+tm.onBeforeCompile=sh=>{Object.assign(sh.uniforms,DET);sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tGrassC,tSandC,tSandN,tMask;uniform vec3 grassAvg,sandTint;uniform float grassLum,detailK;')
+.replace('#include <map_fragment>','#include <map_fragment>\nvec4 mk=texture2D(tMask,vMapUv);vec3 gt=texture2D(tGrassC,vNormalMapUv).rgb;float lr=dot(gt,vec3(.2126,.7152,.0722))/grassLum;vec3 gC=mix(vec3(lr),gt/grassAvg,.35);diffuseColor.rgb*=mix(vec3(1.),gC,mk.r*detailK);vec3 sC=texture2D(tSandC,vNormalMapUv*.6).rgb*sandTint;diffuseColor.rgb=mix(diffuseColor.rgb,sC,mk.g*detailK);')
+.replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;','vec3 mapN = normalize(mix(texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0, texture2D( tSandN, vNormalMapUv*.6 ).xyz * 2.0 - 1.0, mk.g*detailK));'))};
+const terr=new T.Mesh(geo,tm);terr.receiveShadow=true;holeG.add(terr);
+const mid=curveAt(.5);const og=new T.PlaneGeometry(9000,9000,360,360);og.rotateX(-Math.PI/2);og.translate(mid.x,0,mid.z);const oa=og.attributes.position;for(let i=0;i<oa.count;i++){const x=oa.getX(i),z=oa.getZ(i),inside=x>HL.minx&&x<HL.maxx&&z>HL.minz&&z<HL.maxz;oa.setY(i,inside?hAt(x,z)-40:hAt(x,z)-.3)}og.computeVertexNormals();
+if(!outerMat)outerMat=std(0xffffff,{map:roughTile,roughness:.95});const outer=new T.Mesh(og,outerMat);outer.receiveShadow=true;holeG.add(outer);
+/* water */
+HL.water.forEach(e=>{const wg=new T.CircleGeometry(1,72);wg.scale(e.ra*1.22,e.rb*1.22,1);const wm=new Water(wg,{textureWidth:Q>1?1024:512,textureHeight:Q>1?1024:512,waterNormals:waterNormal,sunDirection:SUN.clone(),sunColor:SKIES[skyKey].sunC,waterColor:0x174a63,distortionScale:.9,alpha:1,fog:true});
+wm.material.uniforms.size.value=1.4;wm.rotation.order='YXZ';wm.rotation.set(-Math.PI/2,Math.atan2(-e.u.z,e.u.x),0);wm.position.set(e.c.x,e.level,e.c.z);holeG.add(wm);waters.push(wm);
+const rd=std(0x6d7f3a,{roughness:.9});for(let i=0;i<26;i++){const p=blobPts(e,1+HL.r()*.08,26)[i%26];const rr=new T.Mesh(new T.ConeGeometry(.06,.9+HL.r()*.6,4),rd);rr.position.set(p[0]+(HL.r()-.5)*1.5,hAt(p[0],p[1])+.4,p[1]+(HL.r()-.5)*1.5);rr.rotation.z=(HL.r()-.5)*.3;holeG.add(rr)}});
+/* tee, pin, posts */
+[-3.5,3.5].forEach(x=>{const m=new T.Mesh(new T.SphereGeometry(.16,16,12),std(0x1f6fd1,{roughness:.4}));m.position.set(x,HL.teeH+.15,1.5);m.castShadow=true;holeG.add(m)});
+const pin=HL.pin,ph=hAt(pin.x,pin.z);const cup=new T.Mesh(new T.CylinderGeometry(.13,.13,.08,24),std(0x0b0b0b,{roughness:1}));cup.position.set(pin.x,ph-.015,pin.z);holeG.add(cup);
+const pole=new T.Mesh(new T.CylinderGeometry(.03,.03,4.2,10),std(0xf3d23c,{roughness:.4}));pole.position.set(pin.x,ph+2.1,pin.z);pole.castShadow=true;holeG.add(pole);
+const fg=new T.PlaneGeometry(1.3,.85,14,2);fg.translate(.65,0,0);flag=new T.Mesh(fg,std(0xe5372f,{side:T.DoubleSide,roughness:.9}));flag.position.set(pin.x,ph+3.75,pin.z);flag.castShadow=true;holeG.add(flag);flagBase=fg.attributes.position.array.slice();
+[[100,0xd23a2e],[150,0xffffff],[200,0x2f6fd8]].forEach(([d,c])=>{const t=1-d/H.len;if(t<.1)return;[-1,1].forEach(s=>{const p=curveAt(t).addScaledVector(nrmAt(t),s*(HL.fw+2));post(p.x,p.z,1,c,.12)})});
+for(let t=.02;t<1.05;t+=28/H.len)[-1,1].forEach(s=>{const tc=Math.min(1,t),p=curveAt(tc).addScaledVector(nrmAt(tc),s*HL.ob);if(t>1)p.addScaledVector(tanAt(1),(t-1)*H.len);post(p.x,p.z,1.1,0xffffff,.07)});
+/* trees */
+const TR=HL.trees,dec=TR.filter(t=>!t.k),con=TR.filter(t=>t.k),dum=new T.Object3D(),cc=new T.Color();
+const trunks=new T.InstancedMesh(new T.CylinderGeometry(.32,.55,1,8),std(0x5a4330,{roughness:1}),TR.length);
+const lg=new T.IcosahedronGeometry(1,2);{const p=lg.attributes.position;for(let i=0;i<p.count;i++){const v=new T.Vector3().fromBufferAttribute(p,i);v.multiplyScalar(1+(Math.sin(v.x*7.1)+Math.sin(v.y*5.3+1)+Math.sin(v.z*6.7+2))*.06);p.setXYZ(i,v.x,v.y,v.z)}lg.computeVertexNormals()}
+const leaf=new T.InstancedMesh(lg,std(0xffffff,{roughness:.95}),dec.length*7),cone=new T.InstancedMesh(new T.ConeGeometry(1,1,12),std(0xffffff,{roughness:.95}),con.length*4);
+let li=0,ci=0;const pal=[0x2c5520,0x36642a,0x3f6b2b,0x294d1e,0x48742f,0x557a2e,0x3a5e24];
+TR.forEach((t,i)=>{const y=hAt(t.x,t.z)-.2,s=t.s,h=t.k?3:5*s;dum.position.set(t.x,y+h/2,t.z);dum.rotation.set(0,0,0);dum.scale.set(s,h,s);dum.updateMatrix();trunks.setMatrixAt(i,dum.matrix);const base=pal[(i*7)%pal.length];
+if(!t.k){for(let k=0;k<7;k++){const a=k*1.37+i,rr=k?(2+(k%3)*.6)*s:0;dum.position.set(t.x+Math.cos(a)*rr,y+h+(k?1.6+(k%3)*1.3:4.4)*s,t.z+Math.sin(a)*rr);const sc=(k?2.4+(k%2)*.8:4)*s;dum.scale.set(sc,sc*.82,sc);dum.rotation.set(a,a*.7,0);dum.updateMatrix();leaf.setMatrixAt(li,dum.matrix);cc.set(base).offsetHSL((k-2)*.004,0,(k-2)*.012);leaf.setColorAt(li++,cc)}}
+else{for(let k=0;k<4;k++){const sc=(4.4-k*.95)*s;dum.position.set(t.x,y+h+(2.4+k*2.5)*s,t.z);dum.rotation.set(0,i+k,0);dum.scale.set(sc,6*s,sc);dum.updateMatrix();cone.setMatrixAt(ci,dum.matrix);cc.set(0x22421c).offsetHSL(0,0,k*.012);cone.setColorAt(ci++,cc)}}});
+const bush=new T.InstancedMesh(lg,std(0xffffff,{roughness:1}),TR.length);TR.forEach((t,i)=>{const a=i*2.3,bx=t.x+Math.cos(a)*3.2*t.s,bz=t.z+Math.sin(a)*3.2*t.s,s=(.9+(i%5)*.18)*t.s;dum.position.set(bx,hAt(bx,bz)+.5*s,bz);dum.rotation.set(a,a,0);dum.scale.set(1.6*s,1.1*s,1.6*s);dum.updateMatrix();bush.setMatrixAt(i,dum.matrix);cc.set(0x34562a).offsetHSL(0,0,((i%4)-1.5)*.015);bush.setColorAt(i,cc)});
+[trunks,leaf,cone,bush].forEach(m=>{m.castShadow=true;m.receiveShadow=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;holeG.add(m)});
+if(!clouds.children.length)for(let i=0;i<14;i++){const sp=new T.Sprite(new T.SpriteMaterial({map:cloudTex,color:new T.Color(1.9,1.9,1.95),fog:false,transparent:true,opacity:.7+HL.r()*.25,depthWrite:false}));const d=1800+HL.r()*2200,a=(HL.r()-.5)*2.2;sp.position.set(mid.x+Math.sin(a)*d,300+HL.r()*400,mid.z+Math.cos(a)*d);const w=600+HL.r()*900;sp.scale.set(w,w*.42,1);clouds.add(sp)}
+drawPin(H.len);grassMat.uniforms.map.value=albedo;grassMat.uniforms.terr.value.set(HL.minx,HL.minz,HL.W,HL.L)}
+
+/* ---------- grass blades (instanced, wind-blown, near the ball) ---------- */
+const grassMat=new T.ShaderMaterial({uniforms:{time:{value:0},map:{value:null},terr:{value:new T.Vector4()},fogColor:{value:FOGC},fogNear:{value:160},fogFar:{value:1700},sunDir:{value:SUN},lightK:{value:1}},
+vertexShader:`uniform float time;uniform vec4 terr;attribute vec3 offset;attribute vec4 prm;varying vec2 vUv;varying float vH;varying float vD;varying float vVar;
+void main(){vec3 p=position;float h=prm.x;float w=0.03+h*0.12;p.x*=w;p.y*=h;float c=cos(prm.y),s=sin(prm.y);p=vec3(p.x*c,p.y,p.x*s);
+float sway=sin(time*1.7+offset.x*.31+offset.z*.23)*.55+sin(time*2.9+offset.x*1.7+offset.z*.9)*.25;float b=(prm.z+sway*.35)*position.y*position.y;p.x+=b*h*.7;p.z+=b*h*.35;
+vec3 wp=offset+p;vH=position.y;vVar=prm.w;vUv=vec2((offset.x-terr.x)/terr.z,1.0-(offset.z-terr.y)/terr.w);vec4 mv=viewMatrix*vec4(wp,1.);vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+fragmentShader:`uniform sampler2D map;uniform vec3 fogColor;uniform float fogNear,fogFar,lightK;uniform vec3 sunDir;varying vec2 vUv;varying float vH;varying float vD;varying float vVar;
+void main(){vec3 base=texture2D(map,vUv).rgb;vec3 col=base*mix(.45,1.25,vH)*mix(.85,1.12,vVar);col*=(1.9+.6*max(sunDir.y,0.))*lightK;col+=vec3(.012,.02,.0)*vH;
+float f=smoothstep(fogNear,fogFar,vD);col=mix(col,fogColor,f);gl_FragColor=vec4(col,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,side:T.DoubleSide});
+const BLADE=(()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,-.33,.45,0,.33,.45,0,-.15,.8,0,.15,.8,0,0,1,0],3));g.setIndex([0,1,2,1,3,2,2,3,4,3,5,4,4,5,6]);return g})();
+let grass=null;
+function buildGrass(cx,cz){if(grass){scene.remove(grass);grass.geometry.dispose();grass=null}if(!HL)return;const N=[14000,40000,90000][Q],R=[18,24,30][Q];
+const off=new Float32Array(N*3),prm=new Float32Array(N*4);let n=0;const r=Math.random;
+for(let i=0;i<N*2&&n<N;i++){const a=r()*6.2832,d=Math.sqrt(r())*R,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,gl=glenAt(x,z);if(gl<20)continue;const edge=clamp((R-d)/(R*.35)),h=(.025+gl/255*.16)*(.55+r()*.9)*edge;if(h<.012)continue;
+off[n*3]=x;off[n*3+1]=hAt(x,z)-.015;off[n*3+2]=z;prm[n*4]=h;prm[n*4+1]=r()*6.2832;prm[n*4+2]=(r()-.5)*.9;prm[n*4+3]=r();n++}
+const g=new T.InstancedBufferGeometry();g.index=BLADE.index;g.setAttribute('position',BLADE.attributes.position);g.setAttribute('offset',new T.InstancedBufferAttribute(off,3));g.setAttribute('prm',new T.InstancedBufferAttribute(prm,4));g.instanceCount=n;
+grass=new T.Mesh(g,grassMat);grass.frustumCulled=false;scene.add(grass)}
+
+/* ---------- post-processing ---------- */
+const GradeShader={uniforms:{tDiffuse:{value:null},sat:{value:.9},vig:{value:.75}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:`uniform sampler2D tDiffuse;uniform float sat,vig;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(.2126,.7152,.0722));vec3 col=mix(vec3(l),c.rgb,sat);col*=vec3(1.02,1.,.97);vec2 d=vUv-.5;col*=1.-dot(d,d)*vig;gl_FragColor=vec4(col,c.a);}`};
+let composer=null,bokeh=null;
+function setupPost(){if(composer){composer.dispose&&composer.dispose();composer=null;bokeh=null}const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Math.min([1,1.5,2][Q],devicePixelRatio));if(Q===0)return;
+composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,cam));
+if(Q>1){const ao=new GTAOPass(scene,cam,w,h);ao.updateGtaoMaterial({radius:1.4,distanceExponent:1.2,thickness:2,scale:1,samples:16});ao.blendIntensity=.85;composer.addPass(ao)}
+composer.addPass(new UnrealBloomPass(new T.Vector2(w,h),.12,.4,4));
+if(Q>1){bokeh=new BokehPass(scene,cam,{focus:12,aperture:.000016,maxblur:.0045});composer.addPass(bokeh)}
+composer.addPass(new ShaderPass(GradeShader));composer.addPass(new OutputPass());composer.setSize(w,h)}
+
+/* ---------- camera rig ---------- */
+const camPos=new T.Vector3(),camLook=new T.Vector3();
+const P3=p=>new T.Vector3(p.x,hAt(p.x,p.z),p.z);
+const pinBearing=p=>Math.atan2(HL.pin.x-p.x,HL.pin.z-p.z);
+const dirOf=b=>new T.Vector3(Math.sin(b),0,Math.cos(b));
+function address(p,b,putt){const D=dirOf(b),F=new T.Vector3(-D.z,0,D.x);const A=putt?{D,F,pos:p.clone().addScaledVector(D,-5.4).addScaledVector(F,.35).add(new T.Vector3(0,2.0,0)),look:p.clone().addScaledVector(D,7).add(new T.Vector3(0,-.7,0))}:{D,F,pos:p.clone().addScaledVector(D,-8.5).addScaledVector(F,.6).add(new T.Vector3(0,3.2,0)),look:p.clone().addScaledVector(D,16).addScaledVector(F,.6).add(new T.Vector3(0,-1,0))};
+A.pos.y=Math.max(A.pos.y,hAt(A.pos.x,A.pos.z)+1.6);return A}
+function placeGolfer(p,b){const D=dirOf(b),F=new T.Vector3(-D.z,0,D.x);golfer.position.copy(p).addScaledVector(F,-.43);golfer.position.y=hAt(golfer.position.x,golfer.position.z);golfer.rotation.y=Math.atan2(F.x,F.z);setSwing(0);golfer.visible=true}
+const ballSink=l=>l==='sand'?.06:l==='rough'?.04:0;
+function ballAt(p,l){ball.position.set(p.x,hAt(p.x,p.z)+.12-ballSink(l),p.z)}
+const anim=(ms,fn)=>new Promise(res=>{const t0=performance.now(),d=reduce?1:ms;const st=t=>{const k=Math.min(1,(t-t0)/d);fn(k);k<1?requestAnimationFrame(st):res()};requestAnimationFrame(st)});
+const ease=k=>1-Math.pow(1-k,3),eio=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+function resize(){const w=innerWidth,h=innerHeight;if(window.__trRes)window.__trRes(w,h);renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<600?60:50;cam.updateProjectionMatrix();if(composer)composer.setSize(w,h)}
+addEventListener('resize',resize);setupPost();resize();
+const clock=new T.Clock();
+renderer.setAnimationLoop(()=>{const dt=Math.min(.05,clock.getDelta()),tk=clock.elapsedTime;
+if(flag){const a=flag.geometry.attributes.position;for(let i=0;i<a.count;i++){const x=flagBase[i*3];a.array[i*3+2]=Math.sin(x*4-tk*6)*.09*x/1.3}a.needsUpdate=true}
+grassMat.uniforms.time.value=tk;waters.forEach(w=>w.material.uniforms.time.value+=dt*.6);
+cam.position.copy(camPos);cam.lookAt(camLook);if(HL)pinSprite.position.set(HL.pin.x,hAt(HL.pin.x,HL.pin.z)+6,HL.pin.z);
+sun.position.copy(camLook).addScaledVector(SUN,220);sun.target.position.copy(camLook);
+if(bokeh)bokeh.uniforms.focus.value=cam.position.distanceTo(ball.visible?ball.position:camLook);
+if(window.__autoq)window.__autoq(dt);composer?composer.render(dt):renderer.render(scene,cam)});
+
+/* ---------- minimap (drawn from the course texture) ---------- */
+function drawMini(){const c=$('mc'),g=c.getContext('2d'),w=c.width,h=c.height;g.setTransform(1,0,0,1,0,0);g.fillStyle='#2f5a21';g.fillRect(0,0,w,h);if(!HL||!HL.albedoCanvas)return;
+const xs=HL.pts;const minx=Math.min(...xs.map(p=>p.x))-HL.ob,maxx=Math.max(...xs.map(p=>p.x))+HL.ob;const sc=Math.min((w-10)/(maxx-minx),(h-24)/(HL.len+40)),cx=(minx+maxx)/2,s=HL.as;
+g.setTransform(-sc/s,0,0,-sc/s,w/2-(HL.minx-cx)*sc,h-14-HL.minz*sc);g.imageSmoothingQuality='high';g.drawImage(HL.albedoCanvas,0,0);g.setTransform(1,0,0,1,0,0);
+const P=(x,z)=>[w/2-(x-cx)*sc,h-14-z*sc];const[px,py]=P(HL.pin.x,HL.pin.z);g.fillStyle='#e5372f';g.fillRect(px,py-12,8,5);g.fillStyle='#fff';g.fillRect(px-1,py-12,2,12);
+g.fillStyle='rgba(255,255,255,.55)';G.spots.slice(0,-1).forEach(sp=>{const[a,b]=P(sp.x,sp.z);g.beginPath();g.arc(a,b,2.5,0,7);g.fill()});
+const[bx,by]=P(G.pos.x,G.pos.z);if(!busy&&!G.holeDone&&HL.aimEnd){const[tx,ty]=P(HL.aimEnd.x,HL.aimEnd.z);g.strokeStyle='#fff';g.setLineDash([4,3]);g.lineWidth=1.5;g.beginPath();g.moveTo(bx,by);g.lineTo(tx,ty);g.stroke();g.setLineDash([]);g.beginPath();g.arc(tx,ty,4,0,7);g.stroke()}
+g.fillStyle='#fff';g.strokeStyle='#0f7fc0';g.lineWidth=2.5;g.beginPath();g.arc(bx,by,4.5,0,7);g.fill();g.stroke()}
+
+/* ---------- state ---------- */
+let G,busy=false;
+const W=()=>{const H=G.holes[G.h];return{s:H.ws,d:H.wd}};
+function newGame(mode){if(mode==='tutorial'){G={v:3,mode,date:today,holes:[{cat:0,par:3,len:146,shape:424242,ws:4,wd:2.2}],h:0,scores:[],done:false,twists:{},mem:{streak:0,obv:0,water:0,lastD:null}};startHole();return}const seed=mode==='daily'?+today.replace(/-/g,''):Math.floor(Math.random()*1e9);const holes=makeRound(seed);G={v:3,mode,date:today,holes,h:0,scores:[],done:false,twists:makeTwists(seed,holes),mem:{streak:0,obv:0,water:0,lastD:null}};startHole()}
+function startHole(){Object.assign(G,{strokes:0,pens:0,used:[],usedK:[],log:[],pos:{x:0,z:0},lie:'tee',spots:[{x:0,z:0}],holeDone:false,holed:false,aim:0,club:null})}
+const save=()=>{if(G.mode==='daily')store.set('rb3_daily_'+today,G)};
+const dPin=()=>Math.hypot(HL.pin.x-G.pos.x,HL.pin.z-G.pos.z);
+function bestClub(){const d=dPin();if(G.lie==='green'||(G.lie==='fringe'&&d<22))return 9;let best=-1;for(let i=8;i>=0;i--){const c=CLUBS[i];if(i===0&&G.lie!=='tee')continue;if(c.c*lieMod(G.lie,c)*(1+c.r)>=d*.97){best=i;break}}return best<0?(G.lie==='tee'?0:1):best}
+function plan(){const cl=CLUBS[G.club],P=G.pos,dp=dPin(),lm=lieMod(G.lie,cl),b=pinBearing(P)-G.aim*RAD;const carry=cl.putt?Math.min(cl.c*lm,dp*1.1):cl.fin?Math.min(cl.c*lm,dp):cl.c*lm;return{cl,b,carry,dp,lm,x:P.x+Math.sin(b)*carry,z:P.z+Math.cos(b)*carry}}
+/* ball physics on the slopes: friction depends on the surface, gravity follows the terrain */
+function roll(x,z,dx,dz,d,putt){const pin=HL.pin;const mu=l=>l==='green'?(putt?1.1:2.8):l==='fringe'?2.4:l==='fairway'||l==='tee'?2.6:l==='cut'?4:l==='rough'?7:l==='sand'?60:5;
+const ref=putt?mu(lieAt(x,z)):2.6;let v=Math.sqrt(2*ref*Math.max(0,d)),vx=dx*v,vz=dz*v;const pts=[[x,z]];const Gk=9,dt=1/60,e=.35;
+for(let i=0;i<3000;i++){const l=lieAt(x,z);if(l==='water'||l==='ob')break;const m=mu(l),gx=(hAt(x+e,z)-hAt(x-e,z))/(2*e),gz=(hAt(x,z+e)-hAt(x,z-e))/(2*e),ax=-Gk*gx,az=-Gk*gz;let sp=Math.hypot(vx,vz);
+if(sp<.05&&Math.hypot(ax,az)<m*.8)break;vx+=ax*dt;vz+=az*dt;sp=Math.hypot(vx,vz);const dv=m*dt;if(sp<=dv){vx=0;vz=0}else{vx-=vx/sp*dv;vz-=vz/sp*dv}
+x+=vx*dt;z+=vz*dt;if(i%2===0)pts.push([x,z]);if(Math.hypot(x-pin.x,z-pin.z)<.12&&Math.hypot(vx,vz)<2.3){pts.push([pin.x,pin.z]);return{x:pin.x,z:pin.z,pts,holed:true}}}
+pts.push([x,z]);return{x,z,pts,holed:false}}
+function setupScene(){buildHole();if(G.club==null)G.club=bestClub();const p=P3(G.pos);ball.visible=!G.holed;ballAt(G.pos,G.lie);const b=pinBearing(p)-G.aim*RAD;placeGolfer(p,b);buildGrass(p.x,p.z);const A=address(p,b,CLUBS[G.club].putt);camPos.copy(A.pos);camLook.copy(A.look);refreshAim()}
+function setAimLine(pts){const a=aimGeo.attributes.position,n=Math.min(AIMN,pts.length);for(let i=0;i<n;i++){const p=pts[Math.round(i*(pts.length-1)/Math.max(1,n-1))];a.setXYZ(i,p[0],hAt(p[0],p[1])+.06,p[1])}a.needsUpdate=true;aimGeo.setDrawRange(0,n);aimGeo.computeBoundingSphere();aimLine.computeLineDistances()}
+function refreshAim(){if(!HL)return;const pl=plan(),P=G.pos,show=!busy&&!G.holeDone;tgt.visible=aimLine.visible=show;if(!show){HL.aimEnd=null;drawMini();return}
+let end={x:pl.x,z:pl.z},l;
+if(pl.cl.putt){const D=dirOf(pl.b),rs=roll(P.x,P.z,D.x,D.z,pl.carry,true);end={x:rs.x,z:rs.z};setAimLine(rs.pts);l=rs.holed?'green':lieAt(end.x,end.z)}
+else{const pts=[];for(let i=0;i<=40;i++)pts.push([P.x+(pl.x-P.x)*i/40,P.z+(pl.z-P.z)*i/40]);setAimLine(pts);l=lieAt(end.x,end.z)}
+HL.aimEnd=end;const bad=['water','ob','sand'].includes(l);tgtMat.color.set(bad?0xff5a4a:0xffffff);aimLine.material.color.set(bad?0xff5a4a:0xffffff);
+tgt.position.set(end.x,hAt(end.x,end.z)+.08,end.z);tgt.scale.setScalar(pl.cl.putt?.18:Math.max(.6,pl.carry/120));
+$('cName').textContent=innerWidth<600?pl.cl.n.replace('Pitching','P').replace('Sand','S').replace('Lob','L'):pl.cl.n;$('cDist').textContent=pl.cl.putt?`up to ${Math.round(pl.cl.c*pl.lm)} y roll`:`${Math.round(pl.cl.c*pl.lm)} y carry${pl.lm<1?` (${Math.round((1-pl.lm)*100)}% off)`:''}`;
+const st=pl.cl.putt?' (watch the break)':'';$('aVal').textContent=G.aim?`Aim ${Math.abs(G.aim)}° ${G.aim<0?'L':'R'}`:'Aim 0°';$('aSub').textContent=bad?`lands in ${l==='ob'?'out of bounds':l==='sand'?'a bunker':'water'}!`:(G.aim?'off the flag':'at the flag')+st;$('aSub').style.color=bad?'var(--red)':'';
+const w=W(),rel=(pl.b-w.d)/RAD;$('hWind').innerHTML=w.s?`<svg width="22" height="22" viewBox="-11 -11 22 22" style="transform:rotate(${rel.toFixed(0)}deg)"><path d="M0 -9 L7 3 L2 1 L2 9 L-2 9 L-2 1 L-7 3Z" fill="#d6c07e"/></svg>${w.s} mph`:'Calm';
+const dh=hAt(HL.pin.x,HL.pin.z)-hAt(P.x,P.z);$('hPar').textContent=`Par ${G.holes[G.h].par} · ${G.holes[G.h].len} y${Math.abs(dh)>=1.5&&!pl.cl.putt?` · pin ${Math.round(Math.abs(dh))} y ${dh>0?'up':'down'}`:''}`;
+drawMini()}
+
+/* ---------- the shot ---------- */
+const TIERS=[[.12,'Shank','Everyone says that one.'],[.35,'Chunked it','A popular pick, so a heavy contact.'],[.6,'Decent contact','Solid, middle of the pack.'],[.82,'Pure strike','Not many people go there.'],[.95,'Flushed it','Properly obscure.'],[2,'Perfect','Almost nobody thinks of that.']];
+const resName=(s,par)=>s===1?'Hole in one!':({'-3':'Albatross!','-2':'Eagle!','-1':'Birdie!','0':'Par','1':'Bogey','2':'Double bogey','3':'Triple bogey'})[s-par]||`+${s-par}`;
+const fmt=n=>n===0?'E':n>0?'+'+n:'−'+Math.abs(n);
+function say(html,bad){const m=$('msg');m.className='msg'+(bad?' bad':'');m.innerHTML=html}
+const V3=(x,z,y=0)=>new T.Vector3(x,y,z);
+function compute(p,seed,te=0){const pl=plan(),cl=pl.cl,P=G.pos,R=rng(hashStr(seed)),sg=()=>R()<.5?-1:1,w=W(),pin=HL.pin;
+const magic=p>=.97&&Math.abs(te)<.3&&(cl.putt||Math.abs(G.aim)<=4)&&cl.c*pl.lm>=pl.dp*.97;let dist,ang;
+if(magic){dist=pl.dp;ang=pinBearing(P)}else{dist=cl.fin?pl.carry*(1+sg()*(1-p)*.38*(.4+R()*.6)):pl.carry*(.62+.38*p)*(1+(R()-.5)*.04);let dev=sg()*(1-p)*(cl.putt?6:13)*(.35+R()*.65);if(G.lie==='rough')dev+=sg()*R()*3;if(G.lie==='sand'&&!cl.sw)dev+=sg()*R()*8;dev+=te*(cl.putt?2.5:7);dist*=1-Math.abs(te)*.06;ang=pl.b+dev*RAD}
+let lat=0;if(!cl.putt&&!magic){const along=w.s*Math.cos(w.d-ang);dist*=1+.008*along;lat=w.s*Math.sin(ang-w.d)*.06*dist/10;const dh=hAt(P.x,P.z)-hAt(P.x+Math.sin(ang)*dist,P.z+Math.cos(ang)*dist);dist+=dh*.9}
+const D=dirOf(ang),Rv=V3(-D.z,D.x);let C,F,path=null,note='',holed=false,lieC;
+if(cl.putt){C=V3(P.x,P.z);lieC=G.lie;if(magic){holed=true;F=V3(pin.x,pin.z);path=[[P.x,P.z],[pin.x,pin.z]]}else{const rs=roll(P.x,P.z,D.x,D.z,dist,true);path=rs.pts;F=V3(rs.x,rs.z);holed=rs.holed}}
+else{C=magic?V3(pin.x,pin.z):V3(P.x,P.z).addScaledVector(D,dist).addScaledVector(Rv,lat);lieC=lieAt(C.x,C.z);
+if(magic){holed=true;F=C.clone();path=[[C.x,C.z]]}
+else{const tree=HL.trees.find(t=>Math.hypot(t.x-C.x,t.z-C.z)<2.8*t.s);if(tree){note='tree';F=C.clone().addScaledVector(D,-3);path=[[C.x,C.z],[F.x,F.z]]}
+else if(lieC==='water'||lieC==='ob'||lieC==='sand'){F=C.clone();path=[[C.x,C.z]]}
+else{const rs=roll(C.x,C.z,D.x,D.z,dist*cl.r,false);path=rs.pts;F=V3(rs.x,rs.z);holed=rs.holed}}}
+const lie=holed?'green':lieAt(F.x,F.z);const tap=!holed&&lie==='green'&&Math.hypot(F.x-pin.x,F.z-pin.z)<=1;
+return{cl,C,F,D,dist,holed,magic,lie,note,lieC,path,tap}}
+
+/* ---------- what the booth says: hushed, understated, a little dry ---------- */
+const CALL=(()=>{const pk=a=>a[Math.floor(Math.random()*a.length)],ORD=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth'],cap1=t=>t.charAt(0).toUpperCase()+t.slice(1);
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];const yd=n=>n===1?'a yard':`${n} yards`;const L=(who,text,soft)=>({who,text,soft:!!soft});
+const forName=n=>({'-3':'albatross','-2':'eagle','-1':'birdie','0':'par','1':'bogey','2':'double bogey'})[n]||'something we won\'t mention';
+const thing=()=>CATS[G.holes[G.h].cat].prompt.replace(/^Name (a|an) /,'').replace(/^Name /,'');
+const clubTxt=c=>/^\d/.test(c.n)?'a '+c.n.toLowerCase():'the '+c.n.toLowerCase();
+function windDesc(b){const w=W();if(w.s<3)return pk(['Not a breath of wind. No excuses, then.','Dead calm. Nothing to blame but the answer.']);const along=w.s*Math.cos(w.d-b),cross=w.s*Math.sin(b-w.d);
+if(along>w.s*.6)return pk([`${w.s} miles an hour, helping. Don't waste it.`,`Wind's behind, ${w.s} miles an hour. A free few yards.`]);if(along<-w.s*.6)return pk([`${w.s} miles an hour straight into the face. One more club, and a deep breath.`,`Into the wind, ${w.s} miles an hour. It'll play long.`]);
+return pk([`${w.s} mile an hour breeze, ${cross>0?'left to right':'right to left'}. Aim accordingly. Or don't, and we'll talk about it.`,`Crosswind, ${cross>0?'left to right':'right to left'}, about ${w.s} miles an hour.`])}
+function hazards(){const h=[];if(HL.water.length)h.push(HL.water[0].creek?'a creek right across the hole':'water off the fairway');const fb=HL.bunkers.filter(b=>Math.hypot(b.c.x-HL.pin.x,b.c.z-HL.pin.z)>40).length,gb=HL.bunkers.length-fb;if(fb)h.push(fb>1?'bunkers in the landing zone':'a bunker right where you want to land');if(gb)h.push(`${gb} bunkers round the green`);return h}
+function hazJoke(){return HL.water.length?pk([' The water has been very popular today.',' Bring a towel.']):HL.bunkers.length>3?pk([' For those who like the beach.',' Plenty of sand, if that\'s your thing.']):''}
+function score(){let t=0,p=0;G.scores.forEach((s,i)=>{if(s!=null){t+=s;p+=G.holes[i].par}});return t-p}
+const toParTxt=d=>d===0?'level par':d<0?`${-d} under par`:`${d} over par`;
+const TIER=[[n=>`${n}. Bold choice. Said by roughly everyone.`,n=>`${n}. I believe my nan went with that one.`,n=>`${n}. Nobody will be accusing that of originality.`],
+[n=>`${n}. Safe. Very, very safe.`,n=>`${n}. Not the deepest cut, and the strike knows it.`,n=>`${n}. Caught a little heavy, that.`],
+[n=>`${n}. Perfectly respectable.`,n=>`${n}. That'll do. Nobody's writing home about it.`,n=>`${n}. Solid, if unremarkable.`],
+[n=>`${n}. Oh, that's nicely struck.`,n=>`${n}. Now we're talking.`,n=>`${n}. Good answer. Good swing.`],
+[n=>`${n}! Oh, that is flushed.`,n=>`${n}. Right off the sweet spot.`,n=>`${n}. Now that is a proper answer.`],
+[n=>`${n}! Well, I never.`,n=>`${n}! Where on earth did that come from?`,n=>`${n}. Extraordinary. Absolutely extraordinary.`]];
+return{
+intro(){const H=G.holes[G.h],cat=CATS[H.cat],b=pinBearing(G.pos),h=hazards(),dh=Math.round(hAt(HL.pin.x,HL.pin.z)-hAt(0,0));
+const tw=twistOf();const a=[L('lead',G.h===0?pk([`Hello, and welcome to Deep Cut. The daily nine begins at the first, a par ${H.par} of ${H.len} yards.`,`Good afternoon, everyone. The first, par ${H.par}, ${H.len} yards. A gentle start. Supposedly.`]):pk([`The ${ORD[G.h]}. Par ${H.par}. ${H.len} yards.`,`Here at the ${ORD[G.h]}, a par ${H.par} of ${H.len} yards.`,`On to the ${ORD[G.h]}. ${H.len} yards, and a par ${H.par}.`]))];
+a.push(L('col',(h.length?cap1(pk(['there\'s ','watch for ']))+list(h)+'.'+hazJoke():pk(['Nothing much in the way here. Except, of course, the golfer.','A fairly open hole. Hard to get into trouble. Not impossible, mind.']))));
+a.push(L('col',windDesc(b)+(Math.abs(dh)>=3?` And it plays ${Math.abs(dh)} yards ${dh>0?'uphill':'downhill'}.`:'')));
+if(G.h>0&&G.mem&&G.mem.lastD!=null){if(G.mem.lastD<=-1)a.push(L('lead',`Fresh from that ${forName(G.mem.lastD)} at the last.`));else if(G.mem.lastD>=2)a.push(L('col','Let\'s forget the last hole. Most people already have.'))}
+if(tw)a.push(L('col',`And a twist on this hole: the answer has to be ${twistTxt(tw)}. Lovely.`));
+a.push(L('lead',pk([`${cat.prompt}. The obvious ones don't travel.`,`${cat.prompt}, then. Let's hear something we haven't heard a thousand times.`,`${cat.prompt}. Dig deep.`])));return a},
+shot(name,ti,S,te=0){const a=[];let t=pk(TIER[ti])(name);if(ti===0&&G.mem&&G.mem.obv>=1&&Math.random()<.7)t=`${name}. Another obvious one. Consistent, I'll give you that.`;
+if(S.cl.putt){a.push(L('lead',`${name}, for the putt.`));if(ti===0)a.push(L('col','Bold putting answer. Everyone\'s favourite.'));
+a.push(L('lead',S.holed?pk(['Got a chance…','Oh, it\'s tracking…']):Math.hypot(S.F.x-HL.pin.x,S.F.z-HL.pin.z)<2?pk(['Oh, it\'s close…','Has it got the line…']):pk(['Needs more…','Is that enough…']),true));return a}
+a.push(L(ti<=2?'col':'lead',t));if(Math.abs(te)>.55)a.push(L('lead',te>0?pk(['Pushed it.','Out to the right.']):pk(['Pulled it.','Hooked left.'])));const l=S.lieC;
+a.push(L('lead',S.holed?pk(['Oh, this has a chance…','Go on… go on…']):l==='water'?pk(['Oh dear…','That\'s heading for the water…']):l==='sand'?pk(['Hmm. That\'s drifting.','Sand, I think.']):l==='ob'?pk(['That is well off line.','Oh, that\'s gone a long way right. Or left. Either way, gone.']):S.note==='tree'?pk(['Trees…','Timber…']):l==='green'||l==='fringe'?pk(['Get down…','Sit… sit.','Be the right club…']):l==='fairway'||l==='cut'?pk(['That\'s fine.','Plenty good enough.','Down the middle.']):pk(['Oh, that\'s wandering.','Bit of a fade on that one.']),true));return a},
+outcome(S,warn,from){const a=[],d=Math.round(dPin()),nxt=forName(G.strokes+1+(G.lie==='green'?0:1)-G.holes[G.h].par);
+if(warn==='Splash!'){a.push(L('lead',G.mem&&G.mem.water>=1?'Back in the water. It\'s becoming a habit.':pk(['And that is wet.','In the water, I\'m afraid.'])));a.push(L('col',pk(['Lovely day for a swim, I suppose.','One penalty stroke, and a towel.'])))}
+else if(warn==='Out of bounds'){a.push(L('lead','That\'s out of bounds.'));a.push(L('col',pk(['That ball is now in a different postcode.','Stroke and distance. Perhaps aim at the golf course this time.'])))}
+else if(warn==='Bunker!'){a.push(L('lead',pk(['Into the bunker.','That\'s found the sand.'])));a.push(L('col',pk(['Bring a bucket and spade. And the sand wedge.','Sand wedge, please, and something a bit more imaginative.'])))}
+else if(S.note==='tree'){a.push(L('lead','Straight into the timber.'));a.push(L('col',pk(['The tree wins again. Still undefeated, that tree.',`${yd(d)} left, from the rough. The tree sends its regards.`])))}
+else if(S.cl.putt){const dp0=Math.hypot(HL.pin.x-from.x,HL.pin.z-from.z),pr=(S.F.x-from.x)*(HL.pin.x-from.x)/dp0+(S.F.z-from.z)*(HL.pin.z-from.z)/dp0;
+if(pr<dp0-.3){a.push(L('lead',pk(['Never got there.','Left it short.'])));a.push(L('col',pk([`Never up, never in, as they say. ${yd(d)} for ${nxt}.`,`Bit timid, that. ${yd(d)} for ${nxt}.`])))}
+else{a.push(L('lead',pk(['Slides by.','Lips out. Cruel.','Just past.'])));a.push(L('col',`${yd(d)} coming back, for ${nxt}.`))}}
+else if(G.lie==='green'||G.lie==='fringe'){a.push(L('lead',d<4?pk(['Oh, that\'s close. Very close.','Lovely. That\'s stiff.']):pk(['On the green.','Safely on the putting surface.'])));a.push(L('col',d<4?pk([`${yd(d)} for ${nxt}. Even you can't miss that. Probably.`,`Tap-in range for ${nxt}.`]):d>15?`${yd(d)} for ${nxt}. A long way. Pack a lunch.`:`${yd(d)} for ${nxt}. Read the break.`))}
+else if(G.lie==='fairway'||G.lie==='cut'){a.push(L('lead',pk(['Middle of the fairway.','That\'ll do nicely.'])));a.push(L('col',`${yd(d)} left. Looks like ${clubTxt(CLUBS[bestClub()])}.`))}
+else if(G.lie==='rough'){a.push(L('lead',pk(['Into the rough.','That\'s found the long grass.'])));a.push(L('col','It\'ll come out about twenty percent shorter. Optimistically.'))}
+return a},
+holeEnd(holed,s,S){const H=G.holes[G.h],cat=CATS[H.cat],d=s-H.par,run=score()+(G.scores[G.h]==null?d:0);
+const a=[];if(!holed)a.push(L('lead','And they\'ll pick that one up. Mercifully.'));else if(s===1)a.push(L('lead','Oh my word. It\'s gone in! A hole in one!'));
+else a.push(L('lead',(S&&S.tap?'Tapped in. ':pk(['In it goes. ','And it drops. ','Into the cup. ']))+cap1(forName(d))+(d<0?'!':'.')));
+const rare=[];for(let i=cat.N-1;i>=0&&rare.length<1;i--)if(!G.used.includes(i)&&twistOK(twistOf(),cat.items[i][0]))rare.push(title(cat.items[i][0]));
+a.push(L('col',!holed?'Let\'s never speak of it again.':d<0?pk(['Can\'t argue with that.','Very tidy indeed.']):rare.length?`${rare[0]} was available, by the way. Just saying.`:'Fair enough.'));
+const st=(G.mem&&G.mem.streak||0)+(holed&&d<0?1:0);if(holed&&d<0&&st>=2)a.push(L('col',`That's ${st} under-par holes in a row. Somebody's been reading the dictionary.`));else if(holed&&d<0&&G.mem&&G.mem.lastD>=1)a.push(L('col',`A lovely bounce-back after that ${forName(G.mem.lastD)}.`));
+if(G.h<G.holes.length-1&&G.mode!=='tutorial')a.push(L('lead',`That's ${toParTxt(run)} for the round.`));return a},
+round(s){const pend=G.scores[G.h]==null,run=score()+(pend?s-G.holes[G.h].par:0),tot=G.scores.reduce((x,y)=>x+(y||0),0)+(pend?s:0);return[L('lead',`And that's the round. ${tot}, ${toParTxt(run)}.`),L('col',run<0?'Tidy. Very tidy. See you tomorrow.':run===0?'Steady. A few more deep cuts next time.':'Tomorrow is another day. Thankfully.')]},
+idle(){const pl=plan(),tl=lieAt(pl.x,pl.z),t=thing(),opts=['No rush. We\'ve got all day. Well, until midnight.',`Somewhere out there is a ${t} nobody's said today. Just a thought.`,'The crowd\'s gone very quiet. As have I.',`Think past the first three of those. Everyone else has.`];
+if(['water','sand','ob'].includes(tl))opts.unshift(`I'd have another look at that aim. That line ends up in ${tl==='ob'?'the car park':tl==='sand'?'the sand':'the water'}.`);if(G.lie==='green')opts.push('Have a look at the line. It breaks more than you think.');return[L('col',pk(opts),true)]},
+adjust(){const pl=plan(),tl=lieAt(pl.x,pl.z);if(['water','sand','ob'].includes(tl))return[L('col',`That line brings the ${tl==='ob'?'out of bounds':tl==='sand'?'bunker':'water'} into play. Brave. Or something.`,true)];return Math.random()<.4?[L('lead',`${pl.cl.n} in hand.`,true)]:[]}}})();
+let lastAct=Date.now(),idleN=0,lastIdle=0,adjT=null;
+['keydown','pointerdown','input'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now()},{passive:true}));
+setInterval(()=>{if(!G||busy||G.holeDone||G.done||$('modal').classList.contains('on'))return;const n=Date.now();if(n-lastAct>16000&&n-lastIdle>30000&&idleN<2&&COMM.quiet()>9000&&!$('ans').value){idleN++;lastIdle=n;COMM.play(CALL.idle())}},1000);
+function adjusted(){clearTimeout(adjT);adjT=setTimeout(()=>{if(!busy&&!COMM.busy())COMM.play(CALL.adjust())},1300)}
+
+async function swing(raw){if(busy||G.done||G.holeDone)return;const H=G.holes[G.h],cat=CATS[H.cat];G.usedK=G.usedK||[];G.mem=G.mem||{streak:0,obv:0,water:0,lastD:null};
+let m=lookup(cat,raw),name,key,listP,extra=false;
+if(m){name=title(cat.items[m.i][0]);key=norm(cat.items[m.i][0]);listP=cat.N>1?m.i/(cat.N-1):1}
+else{const kn=CROWD.known(H.cat,norm(raw));let v=kn?{ok:true,name:kn}:null;
+if(!v){busy=true;render();say('Checking that with the rules official…');COMM.play([{who:'col',soft:true,text:pk2(["Not one I know. Let's check with the rules official.","Hang on. Checking the rule book."])}]);v=await CHECK.judge(cat,raw);busy=false;render()}
+if(!v.ok){$('ans').focus();return say(v.why==='nocheck'?`“${esc(raw)}” isn't on our list for this one. No stroke taken.`:v.why==='busy'?'The rules official is busy. Try again in a moment.':`The rules official says no${v.why?': '+esc(v.why):''}. No stroke taken.`,1)}
+const m2=lookup(cat,v.name);if(m2){m=m2;name=title(cat.items[m.i][0]);key=norm(cat.items[m.i][0]);listP=cat.N>1?m.i/(cat.N-1):1}else{name=v.name;key=norm(v.name);listP=.96;extra=true;m={i:-1,fuzzy:false}}}
+const tw=twistOf();if(!twistOK(tw,name))return say(`${esc(name)} doesn't fit this hole's twist: ${twistTxt(tw)}. No stroke taken.`,1);
+if(G.usedK.includes(key)||(m.i>=0&&G.used.includes(m.i)))return say(`Already played ${esc(name)} on this hole. No stroke taken.`,1);
+const cr=G.mode==='tutorial'?{p:listP,P:0,n:0}:CROWD.rarity(H.cat,key,listP),p=Math.max(0,Math.min(1,cr.p)),tier=TIERS.find(t=>p<t[0]);
+let te=0;if(METER.on&&!reduce){busy=true;render();say('Tap when the marker is in the middle.');te=await METER.run()}
+const rtxt=cr.P>=3?(cr.n?`${cr.n} of ${cr.P} golfers have said it`:`none of ${cr.P} golfers have said it`):extra?"it's not even on our list":`it's #${m.i+1} of ${cat.N} by rarity`;
+const prevLie=G.lie;const S=compute(p,`${G.date}|${G.mode}|${G.h}|${G.strokes}|${key}|${G.club}|${G.aim}`,te);
+if(G.mode!=='tutorial')CROWD.record(H.cat,key,extra?name:null);if(!G.best||p>G.best.p)G.best={name,p,P:cr.P,n:cr.n,h:G.h};const from=V3(G.pos.x,G.pos.z),fromY=ball.position.y;
+if(m.i>=0)G.used.push(m.i);G.usedK.push(key);G.strokes++;$('needle').style.left=(p*100).toFixed(1)+'%';
+busy=true;tgt.visible=aimLine.visible=false;render();say(`${esc(name)}… ${S.cl.n}${S.cl.putt?' rolling':' in the air'}.`);
+const amp=S.cl.putt?.55:S.cl.s==='LW'?1.5:2.35,D=S.D,C=S.C;
+await anim(S.cl.putt?400:520,k=>setSwing(-amp*ease(k)));if(!S.cl.putt)SND.fx.whoosh();await anim(S.cl.putt?220:130,k=>setSwing(-amp+amp*k*k));SND.fx.hit(S.cl.s);COMM.play(CALL.shot(name,TIERS.indexOf(tier),S,te),true);if(TIERS.indexOf(tier)===0)G.mem.obv++;
+if(!S.cl.putt)trReset();if(!S.cl.putt){const cY=hAt(C.x,C.z)+.12,hgt=Math.max(.5,S.dist*S.cl.h),dur=800+Math.min(1800,S.dist*6);
+const fp=k=>new T.Vector3(from.x+(C.x-from.x)*k,fromY+(cY-fromY)*k+4*hgt*k*(1-k),from.z+(C.z-from.z)*k);let tk=0;
+await anim(dur,k=>{if(k<.25)setSwing(amp*1.05*ease(k/.25));for(;tk<=k;tk+=1/90)trPush(fp(tk));trFlush();const x=from.x+(C.x-from.x)*k,z=from.z+(C.z-from.z)*k,y=fromY+(cY-fromY)*k+4*hgt*k*(1-k);ball.position.set(x,y,z);
+const want=V3(x,z).addScaledVector(D,-12-S.dist*.03);want.y=Math.max(hAt(want.x,want.z)+2,y*.4+hAt(want.x,want.z)*.6+4);camPos.lerp(want,reduce?1:.06);camLook.lerp(ball.position,reduce?1:.12)});
+if(S.lieC!=='water'&&S.lieC!=='ob')SND.fx.land();if(S.note==='tree')SND.fx.thunk()}
+const pts=S.path||[];
+if(pts.length>1&&!(!S.cl.putt&&['water','ob'].includes(S.lieC))){const n=pts.length,dur=Math.min(6500,n/30*1000);
+await anim(dur,k=>{if(S.cl.putt&&k<.12)setSwing(amp*.6*ease(k/.12));const f=k*(n-1),i=Math.floor(f),u=f-i,a=pts[i],b=pts[Math.min(n-1,i+1)];const x=a[0]+(b[0]-a[0])*u,z=a[1]+(b[1]-a[1])*u;ball.position.set(x,hAt(x,z)+.12,z);camLook.lerp(ball.position,S.cl.putt?.05:.1)})}
+let pen=0,msgExtra='',warn='',holed=S.holed;
+if(!holed&&S.tap){await anim(450,()=>{});G.strokes++;msgExtra='Tapped in from close range (+1).';holed=true;ball.position.set(HL.pin.x,hAt(HL.pin.x,HL.pin.z)+.12,HL.pin.z)}
+if(holed){SND.fx.cup();const ph=hAt(HL.pin.x,HL.pin.z);await anim(380,k=>ball.position.set(HL.pin.x,ph+.12-k*.25,HL.pin.z));ball.visible=false;G.pos={x:HL.pin.x,z:HL.pin.z};G.lie='green'}
+else if((S.lieC==='water'&&!S.cl.putt)||S.lie==='water'){const at=S.lieC==='water'&&!S.cl.putt?C:S.F;SND.fx.splash();fx.material.color.set(0xffffff);fx.position.set(at.x,(HL.water[0]?.level??hAt(at.x,at.z))+.05,at.z);ball.visible=false;await anim(700,k=>{fx.scale.setScalar(1+k*5);fx.material.opacity=.9*(1-k)});
+let q=at.clone();for(let s=0;s<300;s++){q=at.clone().addScaledVector(D,-s);if(lieAt(q.x,q.z)!=='water')break}q.addScaledVector(D,-2);pen=1;warn='Splash!';msgExtra='<span class="pen">Water: one-stroke penalty, dropped behind the hazard.</span>';G.pos={x:q.x,z:q.z};G.lie=lieAt(q.x,q.z);if(G.lie==='ob'||G.lie==='water'){G.pos={x:from.x,z:from.z};G.lie=prevLie}}
+else if((S.lieC==='ob'&&!S.cl.putt)||S.lie==='ob'){pen=1;warn='Out of bounds';SND.fx.bad();msgExtra='<span class="pen">Out of bounds: stroke and distance, replay from where you were.</span>';await anim(600,()=>{});G.pos={x:from.x,z:from.z}}
+else{G.pos={x:S.F.x,z:S.F.z};G.lie=S.lie;if(S.lie==='sand'){SND.fx.sand();fx.position.set(S.F.x,hAt(S.F.x,S.F.z)+.1,S.F.z);fx.material.color.set(0xead9a8);await anim(500,k=>{fx.scale.setScalar(1+k*3);fx.material.opacity=.9*(1-k)});fx.material.color.set(0xffffff);warn='Bunker!';msgExtra='<span class="pen">In the sand. Use a sand wedge or lose half your distance.</span>'}
+else if(S.note==='tree')msgExtra='<span class="pen">Clipped a tree and dropped short.</span>';else if(S.lie==='rough')msgExtra='In the rough, next shot loses 20%.'}
+G.strokes+=pen;G.pens+=pen;
+{const endNow=holed||G.strokes>=H.par+5;const sc=holed?G.strokes:H.par+5;const last=G.h===G.holes.length-1;let ls=endNow?CALL.holeEnd(holed,sc,S):CALL.outcome(S,warn,from);if(G.mode==='tutorial')ls=ls.concat(endNow?TUT.done():TUT.after());else if(endNow&&last)ls=ls.concat(CALL.round(sc));COMM.play(ls);if(warn==='Splash!')G.mem.water++;if(endNow){const dd=sc-H.par;G.mem.streak=holed&&dd<0?G.mem.streak+1:0;G.mem.lastD=dd}
+if(!holed&&S.cl.putt&&dPin()<2.5)SND.fx.ooh();else if(!holed&&!S.cl.putt&&(G.lie==='green')&&dPin()<12)SND.fx.claps()}G.spots.push({...G.pos});G.log.push({name,club:S.cl.s,yds:Math.round(S.dist),pen});
+say(`<em>${tier[1]}!</em> ${esc(name)}${m.fuzzy?' (close enough)':''}: ${rtxt}. ${S.cl.n}, ${Math.round(S.dist)} y.${te&&Math.abs(te)>.45?(te>0?' Pushed right.':' Pulled left.'):''} ${msgExtra}`);
+if(warn){banner(warn,'warn');await anim(1100,()=>{});$('banner').classList.remove('on')}
+const cap=H.par+5;
+if(holed||G.strokes>=cap){G.holeDone=true;G.holed=holed;G.scores[G.h]=holed?G.strokes:cap;if(G.h===G.holes.length-1){G.done=true;finishRound()}save();busy=false;render();
+LIVE.push();const s=G.scores[G.h];SND.duck();if(holed&&s-H.par<=0)SND.fx.cheer(s-H.par<0?2:1);banner(holed?resName(s,H.par):'Picked up',holed&&s-H.par<0?'gold':'',holed?`${s} stroke${s>1?'s':''}`:'');await anim(1500,()=>{});$('banner').classList.remove('on');holeEnd();return}
+G.aim=0;G.club=bestClub();const np=P3(G.pos);ballAt(G.pos,G.lie);ball.visible=true;const nb=pinBearing(np),A=address(np,nb,CLUBS[G.club].putt),p0=camPos.clone(),l0=camLook.clone();golfer.visible=false;
+buildGrass(np.x,np.z);await anim(1000,k=>{const e=eio(k);camPos.copy(p0).lerp(A.pos,e);camLook.copy(l0).lerp(A.look,e)});placeGolfer(np,nb);busy=false;save();render();LIVE.push();$('ans').focus()}
+function banner(txt,cls,sub){const b=$('banner');b.className='banner';void b.offsetWidth;b.innerHTML=esc(txt)+(sub?`<small>${esc(sub)}</small>`:'');b.className='banner on '+(cls||'')}
+
+/* ---------- crowd rarity: what real players actually answer ---------- */
+const pk2=a=>a[Math.floor(Math.random()*a.length)];
+const CROWD=(()=>{let db=null,me=null,docs=new Map(),mine={cats:{},names:{}},writing=Promise.resolve();
+async function init(){if(!window.claude||!claude.use)return;try{db=await claude.use('db');const u=await claude.use('user');me=u?await u.id():null}catch(e){}if(!db)return;
+try{db.collection('answers').onSnapshot(sn=>{const m=new Map();sn.docs.forEach(d=>{if(!d.exists)return;const v=d.data()||{};m.set(d.id,{cats:v.cats&&typeof v.cats==='object'?v.cats:{},names:v.names&&typeof v.names==='object'?v.names:{}})});docs=m;const mm=me&&m.get(me);if(mm)mine={cats:JSON.parse(JSON.stringify(mm.cats)),names:{...mm.names}}},()=>{})}catch(e){}}
+function stats(cat,key){let P=0,n=0;for(const d of docs.values()){const a=d.cats[cat];if(!Array.isArray(a)||!a.length)continue;P++;if(a.includes(key))n++}return{P,n}}
+/* blend: with few players lean on the hand-made ranking, with 15+ use what people actually said */
+function rarity(cat,key,listP){const{P,n}=stats(cat,key);if(P<3)return{p:listP,P,n};const w=Math.min(1,P/15),cp=1-n/P;return{p:(1-w)*listP+w*cp,P,n}}
+function known(cat,key){for(const d of docs.values()){const a=d.cats[cat];if(Array.isArray(a)&&a.includes(key)&&typeof d.names[key]==='string')return d.names[key].slice(0,50)}return null}
+function record(cat,key,name){if(!db||!me)return;const c=String(cat),a=mine.cats[c]||(mine.cats[c]=[]);if(a.includes(key))return;a.push(key);if(name)mine.names[key]=String(name).slice(0,50);const body={cats:JSON.parse(JSON.stringify(mine.cats)),names:{...mine.names},at:Date.now()};
+writing=writing.then(()=>db.doc('answers/'+me).set(body)).catch(()=>{})}
+return{init,rarity,known,record}})();
+
+/* ---------- the rules official: Claude checks answers that aren't on the list ---------- */
+const CHECK=(()=>{let sm=null,tried=false;const cache=new Map();
+async function get(){if(tried)return sm;tried=true;try{sm=window.claude&&claude.use?await claude.use('sample'):null}catch(e){sm=null}return sm}
+async function judge(cat,raw){const k=cat.prompt+'|'+norm(raw);if(cache.has(k))return cache.get(k);const s=await get();if(!s)return{ok:false,why:'nocheck'};
+const q=`You are the rules official in a trivia golf game. Category: "${cat.prompt}". The player answered: ${JSON.stringify(String(raw).slice(0,60))}.
+Decide whether this is a genuine, specific, real example of the category. Minor misspellings are fine. Reject jokes, made-up things, vague generic words, and anything that is not in the category.
+Reply with JSON only, no other text: {"valid": true or false, "canonical": "the proper name with normal capitalisation", "reason": "at most 10 words"}`;
+try{const v=await s.json(q,{modelTier:'quick'});const r={ok:!!(v&&v.valid===true&&typeof v.canonical==='string'&&v.canonical.trim()),name:String((v&&v.canonical)||raw).replace(/[<>]/g,'').slice(0,50).trim(),why:String((v&&v.reason)||'').slice(0,80)};cache.set(k,r);return r}
+catch(e){return{ok:false,why:e&&e.code==='rate_limited'?'busy':'nocheck'}}}
+return{judge}})();
+
+/* ---------- hole twists ---------- */
+function makeTwists(seed,holes){const r=rng((seed^0x5bd1e995)>>>0),out={};[2,5,7].forEach(h=>{if(!holes[h])return;const cat=CATS[holes[h].cat],names=cat.items.map(a=>norm(a[0])),opts=[],lc={};
+names.forEach(n=>{const c=n[0];if(c>='a'&&c<='z')lc[c]=(lc[c]||0)+1});const ls=Object.keys(lc).filter(c=>lc[c]>=6);if(ls.length)opts.push({t:'start',v:ls[Math.floor(r()*ls.length)]});
+if(names.filter(n=>n.length>=8).length>=12)opts.push({t:'min',v:8});['e','a','o'].forEach(ch=>{if(names.filter(n=>!n.includes(ch)).length>=10)opts.push({t:'no',v:ch})});
+if(opts.length)out[h]=opts[Math.floor(r()*opts.length)]});return out}
+const twistOf=()=>(G&&G.twists&&G.twists[G.h])||null;
+function twistOK(tw,name){if(!tw)return true;const n=norm(name);return tw.t==='start'?n[0]===tw.v:tw.t==='min'?n.length>=tw.v:tw.t==='no'?!n.includes(tw.v):true}
+const twistTxt=tw=>!tw?'':tw.t==='start'?`starting with ${tw.v.toUpperCase()}`:tw.t==='min'?`at least ${tw.v} letters long`:`without the letter ${tw.v.toUpperCase()}`;
+
+/* ---------- swing timing meter ---------- */
+const METER=(()=>{let on=store.get('rb_meter')!==0;
+function run(){return new Promise(res=>{const el=$('meter'),mk=$('mk');el.hidden=false;const t0=performance.now();let done=false,x=0;
+const tick=t=>{if(done)return;const ph=((t-t0)/1000*1.1)%2;x=ph<1?ph:2-ph;mk.style.left=(x*100)+'%';requestAnimationFrame(tick)};requestAnimationFrame(tick);
+const kd=ev=>{if(ev.key===' '||ev.key==='Enter'){ev.preventDefault();ev.stopPropagation();fin()}},pd=ev=>{ev.preventDefault();fin()};
+const fin=()=>{if(done)return;done=true;el.hidden=true;removeEventListener('keydown',kd,true);document.removeEventListener('pointerdown',pd,true);clearTimeout(to);let e=(x-.5)*2;if(Math.abs(e)<.12)e=0;res(e)};
+setTimeout(()=>{if(done)return;addEventListener('keydown',kd,true);document.addEventListener('pointerdown',pd,true)},150);const to=setTimeout(fin,4200)})}
+return{run,get on(){return on},toggle(){on=!on;store.set('rb_meter',on?1:0);return on}}})();
+
+/* ---------- TV shot tracer ---------- */
+const trMat=new LineMaterial({color:0xff5a36,linewidth:4,transparent:true,opacity:.92,toneMapped:false,worldUnits:false});trMat.resolution.set(innerWidth,innerHeight);
+window.__trRes=(w,h)=>trMat.resolution.set(w,h);
+let tracer=null,trPts=[],trN=0;
+function trReset(){trPts=[];trN=0;if(tracer){scene.remove(tracer);tracer.geometry.dispose();tracer=null}}
+function trPush(v){trPts.push(v.x,v.y,v.z);trN++}
+function trFlush(){if(trN<2)return;const g=new LineGeometry();g.setPositions(trPts);if(tracer){tracer.geometry.dispose();tracer.geometry=g}else{tracer=new Line2(g,trMat);tracer.frustumCulled=false;tracer.renderOrder=15;scene.add(tracer)}tracer.computeLineDistances()}
+
+/* ---------- live: others playing today's nine right now ---------- */
+const LIVE=(()=>{let room=null,R=null,usr=null,peers=[],names={},prev={},joining=null;const ghosts=new Map(),grp=new T.Group();scene.add(grp);
+const ORD=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth'];
+async function init(){if(!window.claude||!claude.use)return;try{room=await claude.use('room');usr=await claude.use('user')}catch(e){}if(G&&G.mode==='daily')enter()}
+async function enter(){if(!room||R||joining)return;joining=(async()=>{try{R=await room.join('daily-'+today);R.onPeers(ch=>{peers=ch.peers.filter(p=>p.kind==='viewer'&&!p.isMe);update(ch)},()=>{R=null;peers=[];update()});push()}catch(e){R=null}joining=null})()}
+async function leave(){const r=R;R=null;peers=[];update();try{r&&await r.leave()}catch(e){}}
+function push(){if(!R||!G||G.mode!=='daily')return;let t=0,p=0;G.scores.forEach((s,i)=>{if(s!=null){t+=s;p+=G.holes[i].par}});R.presence({h:G.h,x:Math.round(G.pos.x*10)/10,z:Math.round(G.pos.z*10)/10,st:G.strokes,tp:t-p,done:!!G.done,hd:!!G.holeDone}).catch(()=>{})}
+const colOf=k=>{let h=0;for(const c of String(k))h=(h*31+c.charCodeAt(0))>>>0;return new T.Color().setHSL((h%360)/360,.65,.58)};
+async function update(ch){const ids=peers.map(p=>p.by).filter(Boolean).filter(i=>!names[i]);if(usr&&usr.profiles&&ids.length){try{const ps=await usr.profiles(ids);ids.forEach(i=>{names[i]=(ps&&ps[i]&&ps[i].name)||'Golfer'})}catch(e){}}
+const seen=new Set();if(G&&G.mode==='daily'&&HL)peers.forEach(p=>{const s=p.presence||{};if(s.h===G.h&&!s.hd&&Number.isFinite(s.x)&&Number.isFinite(s.z)&&Math.abs(s.x)<3000&&Math.abs(s.z)<3000){seen.add(p.peer);let g=ghosts.get(p.peer);if(!g){g=new T.Mesh(new T.SphereGeometry(.16,14,10),new T.MeshBasicMaterial({color:colOf(p.peer),toneMapped:false}));grp.add(g);ghosts.set(p.peer,g)}g.position.set(s.x,hAt(s.x,s.z)+.16,s.z)}});
+for(const[k,g]of ghosts)if(!seen.has(k)){grp.remove(g);g.geometry.dispose();g.material.dispose();ghosts.delete(k)}
+if(ch&&G&&G.mode==='daily')ch.updated.forEach(p=>{const s=p.presence||{},o=prev[p.peer];if(o&&Number.isFinite(s.h)&&s.h===o.h+1&&Number.isFinite(s.tp)&&Number.isFinite(o.tp)){const d=s.tp-o.tp;if(d<=-1&&o.h>=0&&o.h<9)COMM.play([{who:'col',soft:true,text:`Meanwhile, ${names[p.by]||'another golfer'} makes ${d<=-2?'eagle':'birdie'} at the ${ORD[o.h]}.`}])}prev[p.peer]={h:s.h,tp:s.tp}});
+panel()}
+function panel(){const el=$('live');if(!el)return;if(!peers.length||!G||G.mode!=='daily'){el.hidden=true;return}el.hidden=false;
+el.innerHTML='<div class="lt">Playing now</div>'+peers.slice(0,5).map(p=>{const s=p.presence||{},h=Number.isFinite(s.h)?s.h:0;return`<div class="lr"><i style="background:#${colOf(p.peer).getHexString()}"></i><span>${esc(names[p.by]||'Golfer')}</span><b>${s.done?'F':'H'+(h+1)} · ${fmt(Number.isFinite(s.tp)?s.tp:0)}</b></div>`}).join('')}
+return{init,enter,leave,push,panel}})();
+
+/* ---------- shareable scorecard image ---------- */
+function shareCanvas(){const W=1080,H=1350,c=mkCanvas(W,H),g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#173526');gr.addColorStop(1,'#0c1b13');g.fillStyle=gr;g.fillRect(0,0,W,H);
+g.fillStyle='rgba(214,192,126,.08)';for(let i=0;i<12;i++){g.fillRect(0,i*120,W,60)}
+const F=(w,s)=>`${w} ${s}px "M PLUS Rounded 1c",system-ui,sans-serif`;g.textAlign='center';g.fillStyle='#d6c07e';g.font=F(900,92);g.fillText('Deep Cut',W/2,150);
+g.fillStyle='#a7b3a9';g.font=F(800,36);g.fillText(G.mode==='daily'?'Daily nine · '+now.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'Practice round',W/2,210);
+const tot=G.scores.reduce((a,b)=>a+(b||0),0),par=G.holes.reduce((a,h)=>a+h.par,0),d=tot-par;g.fillStyle='#f1ede2';g.font=F(900,220);g.fillText(String(tot),W/2,470);g.fillStyle=d<0?'#9fd69a':d>0?'#e5806c':'#d6c07e';g.font=F(900,72);g.fillText(fmt(d),W/2,560);
+const x0=90,cw=(W-180)/9;g.font=F(800,30);G.holes.forEach((h,i)=>{const x=x0+cw*i+cw/2,s=G.scores[i];g.fillStyle='#a7b3a9';g.fillText(String(i+1),x,660);g.fillText('Par '+h.par,x,700);
+if(s!=null){const k=s-h.par;g.lineWidth=4;g.strokeStyle=k<0?'#e5806c':k>0?'#a7b3a9':'rgba(0,0,0,0)';if(k<0){g.beginPath();g.arc(x,762,38,0,7);g.stroke();if(k<=-2){g.beginPath();g.arc(x,762,48,0,7);g.stroke()}}else if(k>0){g.strokeRect(x-36,726,72,72);if(k>=2)g.strokeRect(x-46,716,92,92)}g.fillStyle='#f1ede2';g.font=F(900,44);g.fillText(String(s),x,778);g.font=F(800,30)}});
+if(G.best){g.fillStyle='#d6c07e';g.font=F(800,34);g.fillText('Rarest shot of the round',W/2,930);g.fillStyle='#f1ede2';g.font=F(900,70);let nm=G.best.name;while(g.measureText(nm).width>W-140&&nm.length>4)nm=nm.slice(0,-2);g.fillText(nm,W/2,1015);
+g.fillStyle='#a7b3a9';g.font=F(800,34);g.fillText(G.best.P>=3?(G.best.n?`Only ${G.best.n} of ${G.best.P} golfers said it`:`None of ${G.best.P} golfers had said it`):`Hole ${G.best.h+1}`,W/2,1070)}
+g.fillStyle='#a7b3a9';g.font=F(800,32);g.fillText('Rarer answers, better shots.',W/2,1250);return c}
+
+/* ---------- graphics drop automatically if the frame rate struggles ---------- */
+window.__autoq=(()=>{let acc=0,fr=0,low=0,t=0,drops=0;return dt=>{t+=dt;acc+=dt;fr++;if(acc<1)return;const fps=fr/acc;acc=0;fr=0;if(t<10||store.get('rb_q_set')||drops>=2||Q===0||document.hidden){low=0;return}
+low=fps<26?low+1:0;if(low>=5){low=0;drops++;Q--;store.set('rb_q',Q);setupPost();resize();if(HL)buildGrass(G.pos.x,G.pos.z);say(`Graphics lowered to ${['Low','Medium','High'][Q]} to keep things smooth. You can change this in Settings.`)}}})();
+
+/* ---------- the practice hole for first-timers ---------- */
+const TUT={start(){return[{who:'lead',text:"Welcome to the practice hole. I'm Tom, this is Asha, and we'll talk you through it."},{who:'col',text:'Simple idea. Answer the prompt. Obvious answers are mishits, rare ones fly pure.'},{who:'lead',text:'Bottom of the screen: your club and your aim. The white ring shows where a perfect shot lands.'},{who:'col',text:METER.on?'Press Swing, then tap when the marker hits the middle. Timing keeps it straight.':'Type a fruit and press Swing.'}]},
+after(){const l=G.lie;if(l==='green')return[{who:'col',text:'On the green. The dotted line shows how a perfect putt will roll. Use aim to play the break.'}];if(l==='sand')return[{who:'col',text:'Bunker. Switch to the sand wedge, or lose half your distance.'}];if(l==='rough')return[{who:'col',text:'See the lie, top left? Rough costs twenty percent. The club picker already allows for it.'}];return[{who:'col',text:'The club changes automatically, but you can override it. Wind and slope are shown top right.'}]},
+done(){return[{who:'lead',text:"That's all there is to it."},{who:'col',text:'The daily nine is waiting. Same holes for everyone, so the leaderboard means something.'}]}};
+
+/* re-aim the golfer and camera after club/aim changes */
+function reAddress(){if(busy||G.holeDone)return;const p=P3(G.pos),b=pinBearing(p)-G.aim*RAD,A=address(p,b,CLUBS[G.club].putt);placeGolfer(p,b);camPos.copy(A.pos);camLook.copy(A.look);refreshAim()}
+$('cPrev').onclick=()=>{if(busy)return;G.club=(G.club+CLUBS.length-1)%CLUBS.length;reAddress()};
+$('cNext').onclick=()=>{if(busy)return;G.club=(G.club+1)%CLUBS.length;reAddress()};
+$('aL').onclick=()=>{if(busy)return;G.aim=Math.max(-30,G.aim-(CLUBS[G.club].putt?1:2));reAddress()};
+$('aR').onclick=()=>{if(busy)return;G.aim=Math.min(30,G.aim+(CLUBS[G.club].putt?1:2));reAddress()};
+$('ans').addEventListener('keydown',e=>{if(e.key==='ArrowUp'){e.preventDefault();$('cPrev').click()}if(e.key==='ArrowDown'){e.preventDefault();$('cNext').click()}});
+
+/* ---------- modals ---------- */
+function modal(html){boardOpen=false;$('card').innerHTML=html;$('modal').classList.add('on')}
+const closeModal=()=>{boardOpen=false;$('modal').classList.remove('on')};
+function holeEnd(){const H=G.holes[G.h],cat=CATS[H.cat],s=G.scores[G.h];const rare=[];for(let i=cat.N-1;i>=0&&rare.length<3;i--)if(!G.used.includes(i))rare.push(title(cat.items[i][0]));const common=cat.items.slice(0,3).map(a=>title(a[0]));
+modal(`<p class="sub">Hole ${G.h+1} · Par ${H.par} · ${esc(cat.prompt)}</p><h2>${G.holed?resName(s,H.par):'Picked up'}</h2><p>${G.log.map(l=>`${esc(l.name)} (${l.club})${l.pen?' +1':''}`).join(' → ')}</p>${G.pens?`<p class="sub" style="color:var(--red)">${G.pens} penalty stroke${G.pens>1?'s':''}</p>`:''}<p class="sub">Deep cuts you could have played: <b style="color:var(--ink)">${rare.map(esc).join(', ')}</b></p><p class="sub">Most obvious: ${common.map(esc).join(', ')}</p><button class="swing ok" id="next">${G.done?'See your round':'Next hole'}</button>`);
+$('next').onclick=()=>{if(G.done)return roundEnd();trReset();G.h++;startHole();G.club=null;closeModal();setupScene();G.club=bestClub();reAddress();save();render();$('needle').style.left='0%';say('New hole. Check the wind and the hazards, then pick your club.');idleN=0;lastAct=Date.now();COMM.play(CALL.intro());LIVE.push();$('ans').focus()};$('next').focus()}
+function finishRound(){if(G.mode==='tutorial')return;setTimeout(submitScore,50);const tot=G.scores.reduce((a,b)=>a+b,0);const st=store.get('rb_stats')||{played:0,best:null,sum:0};st.played++;st.sum+=tot-36;st.best=st.best===null?tot-36:Math.min(st.best,tot-36);store.set('rb_stats',st)}
+function cardTable(){let tot=0,pt=0;const cells=G.holes.map((h,i)=>{const s=G.scores[i];if(s!=null){tot+=s;pt+=h.par}const x=s==null?null:s-h.par;return{par:h.par,s,cls:x==null?'':x<=-2?'e':x===-1?'b':x===1?'bo':x>=2?'db':''}});
+return`<div style="overflow-x:auto"><table class="sct"><thead><tr><th>Hole</th>${cells.map((c,i)=>`<th>${i+1}</th>`).join('')}<th>Tot</th></tr></thead><tbody><tr><td>Par</td>${cells.map(c=>`<td>${c.par}</td>`).join('')}<td>36</td></tr><tr><td>You</td>${cells.map(c=>`<td>${c.s==null?'':`<span class="mk ${c.cls}">${c.s}</span>`}</td>`).join('')}<td>${tot||''}${pt?`<br><small>${fmt(tot-pt)}</small>`:''}</td></tr></tbody></table></div>`}
+function statsHtml(){const st=store.get('rb_stats');return st?`<div class="stats"><div><b>${st.played}</b>rounds</div><div><b>${fmt(st.best)}</b>best</div><div><b>${fmt(Math.round(st.sum/st.played))}</b>average</div></div>`:''}
+function roundEnd(){if(G.mode==='tutorial'){modal(`<h2>You're ready</h2><p>That's the practice hole done. Clubs, aim, lies and putting all work the same way on the real course.</p><button class="swing ok" id="gd">Play the daily nine</button> <button class="ghost" id="ga">Play it again</button>`);$('gd').onclick=()=>{store.set('rb_seen3',1);setMode('daily')};$('ga').onclick=()=>setMode('tutorial');return}const tot=G.scores.reduce((a,b)=>a+b,0),d=tot-36;const em=G.scores.map((s,i)=>{const x=s-G.holes[i].par;return s===1?'🎯':x<=-2?'🦅':x===-1?'🐦':x===0?'⛳':x===1?'🟨':'🟥'}).join('');const dt=now.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const txt=`Deep Cut${G.mode==='daily'?' · '+dt:' · practice'}\n${tot} (${fmt(d)})\n${em}`;
+modal(`<p class="sub">${G.mode==='daily'?'Daily nine complete':'Practice round complete'}</p><h2>${tot} · ${fmt(d)}</h2><p>${d<=-6?'Course record stuff. Your brain is a thesaurus.':d<0?'Under par. Lovely, obscure golf.':d===0?'Level par. A few more deep cuts next time.':'Over par. The obvious answers are bunkers.'}</p>${G.mode==='daily'?`<p class="place" id="rankLine">${rankText()}</p>`:''}${cardTable()}<img class="shareimg" id="shimg" alt="Your scorecard image"><pre class="share">${esc(txt)}</pre>${statsHtml()}<button class="swing ok" id="cp">Copy result</button> <button class="ghost" id="svimg" hidden>Save image</button> <button class="ghost" id="pr">Practice round</button>`);
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(txt);$('cp').textContent='Copied!'}catch(e){$('cp').textContent='Select the text to copy'}};$('pr').onclick=()=>setMode('practice');submitScore();
+try{const cv=shareCanvas();$('shimg').src=cv.toDataURL('image/png');(async()=>{const dl=window.claude&&claude.use?await claude.use('downloads'):null;if(!$('svimg'))return;if(!dl){if(window.claude)return;$('svimg').hidden=false;$('svimg').onclick=()=>{const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=`deep-cut-${today}.png`;document.body.appendChild(a);a.click();a.remove();$('svimg').textContent='Saved'};return}$('svimg').hidden=false;$('svimg').onclick=()=>{cv.toBlob(b=>{if(!b)return;dl.save({filename:`deep-cut-${today}.png`,data:b}).then(()=>{$('svimg').textContent='Saved'}).catch(e=>{$('svimg').textContent=e&&e.code==='declined'?'Save image':'Could not save'})},'image/png')}})()}catch(e){}}
+function howTo(){modal(`<h2>Deep Cut</h2><p class="sub">Golf where the rarest answer hits the purest shot</p><ul><li><b>Answer the prompt to swing.</b> Your answer's rarity is your strike: obvious answers are mishits (short and crooked), rare ones fly the full distance, dead straight.</li><li><b>Pick a club.</b> Each has a carry distance; the white ring shows where a perfect shot lands. Wedges and the putter play to the flag.</li><li><b>Aim.</b> Turn left or right to dodge trouble. The ring turns red if it's heading into a hazard. Watch the wind arrow.</li><li><b>Lies matter.</b> Rough costs 20% distance. Sand halves it unless you use a sand or lob wedge. Water is a one-stroke penalty and a drop. Out of bounds is stroke and distance.</li><li><b>The ground has slopes.</b> The ball rolls downhill, and putts break. The dotted putt line shows where a perfect putt will roll, so aim off to play the break. Finish within a yard and you tap in for one more stroke.</li><li><b>Real rarity.</b> As people play, rarity comes from what other golfers actually answered. Not on our list? The rules official checks it, and a genuine answer counts as a deep cut.</li><li><b>Swing meter.</b> Tap when the marker is in the middle to hit it straight. You can turn it off in Settings.</li><li><b>Twists</b> on holes 3, 6 and 8 restrict the answers, like "starting with P".</li><li>A truly obscure answer with enough club, aimed at the flag, can hole out from anywhere.</li></ul><p class="note">Up and down arrows in the answer box change club. The gear button lets you change the sky and lower the graphics if your device struggles. Rarity comes from a hand-ranked list for each prompt.</p><button class="swing ok" id="go">Play the practice hole</button> <button class="ghost" id="gs">Skip to the daily nine</button>`);$('go').onclick=()=>{SND.wake();setMode('tutorial')};$('gs').onclick=()=>{SND.wake();closeModal();store.set('rb_seen3',1);$('ans').focus()};$('go').focus()}
+
+function render(){const H=G.holes[G.h],cat=CATS[H.cat];$('hHole').textContent=G.mode==='tutorial'?'Practice hole':`Hole ${G.h+1}`;$('hPar').textContent=`Par ${H.par} · ${H.len} y`;
+const L=$('hLie');L.textContent=G.holed?'In the cup':LIES[G.lie]?LIES[G.lie][0]:'Rough';L.className='lie'+(['sand','rough'].includes(G.lie)?' bad':G.lie==='green'?' green':'');
+$('hPin').innerHTML=G.holed?'In!':`${Math.round(dPin())} <small>y</small>`;$('hStroke').textContent=`to pin · stroke ${G.strokes}`;
+{const tw=twistOf();$('prompt').innerHTML=esc(cat.prompt.replace(/^Name /,''))+(tw?`<span class="twist">${esc(twistTxt(tw))}</span>`:'')}$('chips').innerHTML=G.log.map(l=>`<i>${esc(l.name)} · ${l.club}${l.pen?' +1':''}</i>`).join('');
+const off=busy||G.holeDone||G.done;['ans','swing','cPrev','cNext','aL','aR'].forEach(id=>$(id).disabled=off);if(HL){drawPin(Math.round(dPin()));refreshAim()}}
+
+function setMode(mode){if(busy)return;trReset();$('tDaily').setAttribute('aria-pressed',mode==='daily');$('tPrac').setAttribute('aria-pressed',mode==='practice');closeModal();$('banner').classList.remove('on');
+if(mode==='daily'){const s=store.get('rb3_daily_'+today);if(s&&s.v===3&&s.holes)G=s;else newGame('daily')}else newGame(mode==='tutorial'?'tutorial':'practice');if(G.mode==='daily')LIVE.enter();else LIVE.leave();
+setupScene();if(G.club==null)G.club=bestClub();reAddress();render();$('needle').style.left='0%';say('Pick a club, aim away from trouble, then answer. Rarer answers strike it purer.');
+if(G.done)roundEnd();else if(G.holeDone)holeEnd();else if(G.strokes===0){idleN=0;COMM.play(G.mode==='tutorial'?TUT.start():CALL.intro())}LIVE.push();LIVE.panel()}
+$('f').addEventListener('submit',e=>{e.preventDefault();const v=$('ans').value.trim();if(!v)return;$('ans').value='';swing(v)});
+$('tDaily').onclick=()=>setMode('daily');$('tPrac').onclick=()=>setMode('practice');
+$('tCard').onclick=()=>{modal(`<h2>Scorecard</h2><p class="sub">${G.mode==='daily'?'Daily nine · '+now.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):'Practice round'}</p>${cardTable()}${statsHtml()}<button class="ghost" id="cl">Back to the course</button>`);$('cl').onclick=closeModal};
+$('modal').addEventListener('click',e=>{if(e.target.id==='modal'&&!G.holeDone)closeModal()});
+const sndUI=()=>{$('tSnd').setAttribute('aria-pressed',SND.on);$('sndWave').style.opacity=SND.on?1:.15};sndUI();
+$('tSnd').onclick=()=>{SND.toggle();sndUI()};
+function settings(){modal(`<h2>Settings</h2><h3>Sky</h3><div class="seg">${Object.entries(SKIES).map(([k,v])=>`<button data-sky="${k}" aria-pressed="${k===skyKey}">${v.n}</button>`).join('')}</div><h3>Graphics</h3><div class="seg">${['Low','Medium','High'].map((n,i)=>`<button data-q="${i}" aria-pressed="${i===Q}">${n}</button>`).join('')}</div><p class="note">Lower the graphics if the game stutters. High adds ambient occlusion, depth of field and the densest grass.</p><h3>Sound</h3><div class="seg"><button id="sSnd" aria-pressed="${SND.on}">${SND.on?'Music and effects on':'Sound off'}</button><button id="sVoice" aria-pressed="${COMM.voice}">${COMM.voice?'Commentary voice on':'Commentary voice off'}</button></div><p class="note">Tom and Asha's captions always show; the voice reads them aloud.</p><h3>Gameplay</h3><div class="seg"><button id="sMeter" aria-pressed="${METER.on}">${METER.on?'Swing timing meter on':'Swing timing meter off'}</button><button id="sTut" aria-pressed="false">Replay the practice hole</button></div><button class="ghost" id="cl">Back to the course</button>`);
+document.querySelectorAll('[data-sky]').forEach(b=>b.onclick=()=>{skyKey=b.dataset.sky;store.set('rb_sky',skyKey);if(HDR[skyKey])applySky();settings()});
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{if(busy)return;Q=+b.dataset.q;store.set('rb_q',Q);store.set('rb_q_set',1);setupPost();resize();setupScene();render();settings()});
+$('sSnd').onclick=()=>{SND.toggle();sndUI();settings()};$('sMeter').onclick=()=>{METER.toggle();settings()};$('sTut').onclick=()=>{if(!busy)setMode('tutorial')};$('sVoice').onclick=()=>{COMM.toggle();settings()};$('cl').onclick=closeModal}
+$('tSet').onclick=settings;
+['cPrev','cNext','aL','aR'].forEach(id=>$(id).addEventListener('click',()=>{SND.fx.blip();adjusted()}));
+
+/* ---------- shared leaderboard (artifact db) ---------- */
+let DB=null,USR=null,myId=null,board=[],bState='loading',bWrite='',submitting=false,boardOpen=false;
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
+async function initBoard(){if(!window.claude||!claude.use){bState='off';return}
+try{[DB,USR]=await Promise.all([claude.use('db'),claude.use('user')])}catch(e){}
+if(!DB){bState='off';refreshBoard();return}
+try{myId=USR?await USR.id():null}catch(e){}
+const tm=setTimeout(()=>{if(bState==='loading'){bState='slow';refreshBoard()}},10000);
+try{DB.collection('players').onSnapshot(sn=>{if(!sn.metadata.fromCache)clearTimeout(tm);board=sn.docs.filter(d=>d.exists).map(d=>{const v=d.data()||{};return{id:d.id,date:String(v.date||''),score:num(v.score),toPar:num(v.toPar),rounds:num(v.rounds)||0,best:num(v.best),em:typeof v.em==='string'?v.em.slice(0,40):''}});bState='ok';refreshBoard();submitScore()},e=>{clearTimeout(tm);bState='err';refreshBoard()})}catch(e){clearTimeout(tm);bState='err'}}
+async function submitScore(){if(!DB||!myId||G.mode!=='daily'||!G.done||G.submitted||submitting)return;submitting=true;
+const tot=G.scores.reduce((a,b)=>a+b,0),d=tot-36,em=G.scores.map((s,i)=>{const x=s-G.holes[i].par;return s===1?'🎯':x<=-2?'🦅':x===-1?'🐦':x===0?'⛳':x===1?'🟨':'🟥'}).join('');
+try{const ref=DB.doc('players/'+myId);const sn=await ref.get();const prev=sn.exists?sn.data():null;
+if(prev&&prev.date===today){G.submitted=true;save()}else{const pb=prev?num(prev.best):null;await ref.set({date:today,score:tot,toPar:d,em,rounds:(prev?num(prev.rounds)||0:0)+1,best:pb===null?d:Math.min(pb,d),at:Date.now()});G.submitted=true;save()}}
+catch(e){bWrite=e&&e.code==='quota_exceeded'?'full':'denied'}submitting=false;refreshBoard()}
+function standing(){const todays=board.filter(b=>b.date===today&&b.toPar!==null).sort((a,b)=>a.toPar-b.toPar);const me=todays.find(b=>b.id===myId);if(!me)return{todays};const rank=1+todays.filter(b=>b.toPar<me.toPar).length,beat=todays.filter(b=>b.toPar>me.toPar).length;return{todays,me,rank,pct:todays.length>1?Math.round(beat/(todays.length-1)*100):100}}
+function rankText(){if(bState==='off')return'The global leaderboard is not switched on for this version yet. Your stats are saved on this device.';if(bState!=='ok')return'Checking the clubhouse…';const st=standing();
+if(st.me)return`You placed <b>#${st.rank}</b> of ${st.todays.length} golfer${st.todays.length>1?'s':''} today${st.todays.length>1?`, better than <b>${st.pct}%</b>`:''}.`;
+if(bWrite)return'Your round could not be posted to the shared board (this game\'s owner needs to give you Contributor access). It is saved on this device.';
+return G.mode==='daily'&&G.done?'Posting your round…':`${st.todays.length} golfer${st.todays.length===1?' has':'s have'} played today's nine. Finish it to see where you land.`}
+function boardHtml(){if(bState==='off')return`<h2>Leaderboard</h2><p>${rankText()}</p>${statsHtml()}`;if(bState==='loading')return'<h2>Leaderboard</h2><p class="sub">Loading the clubhouse…</p>';if(bState==='err'||bState==='slow')return`<h2>Leaderboard</h2><p class="sub">${bState==='slow'?'The leaderboard is taking a while to reach.':'The leaderboard could not be reached.'} Try again in a moment.</p>${statsHtml()}`;
+const st=standing(),T=st.todays,rounds=board.reduce((a,b)=>a+(b.rounds||0),0),bests=board.map(b=>b.best).filter(v=>v!==null);
+let hist='';if(T.length){const mn=Math.max(-12,T[0].toPar),mx=Math.min(25,T[T.length-1].toPar),cnt={};T.forEach(b=>{const k=Math.max(mn,Math.min(mx,b.toPar));cnt[k]=(cnt[k]||0)+1});const top=Math.max(...Object.values(cnt));for(let k=mn;k<=mx;k++){const c=cnt[k]||0;hist+=`<div class="${st.me&&Math.max(mn,Math.min(mx,st.me.toPar))===k?'me':''}"><span>${fmt(k)}</span><i style="width:${c?Math.max(4,c/top*100):0}%"></i><span>${c||''}</span></div>`}}
+const rows=T.slice(0,10).map((b,i)=>`<tr class="${b.id===myId?'me':''}"><td class="r">${1+T.filter(x=>x.toPar<b.toPar).length}</td><td><span class="nm" data-id="${esc(b.id)}">${b.id===myId?'You':'Golfer'}</span></td><td class="em">${esc(b.em)}</td><td class="r">${b.score??''} (${fmt(b.toPar)})</td></tr>`).join('');
+return`<h2>Leaderboard</h2><p class="sub">Daily nine · ${now.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</p>
+<div class="big3"><div><b>${T.length}</b>played today</div><div><b>${board.length}</b>golfers all-time</div><div><b>${bests.length?fmt(Math.min(...bests)):'–'}</b>course record</div></div>
+<p class="place" id="rankLine">${rankText()}</p>${hist?`<div class="hist" aria-label="How today's scores spread">${hist}</div>`:''}
+${rows?`<table class="lbt"><tbody>${rows}</tbody></table>`:'<p class="sub">Nobody has finished today\'s nine yet. Be the first.</p>'}
+<p class="note">${rounds} rounds posted in total. Your name and score are shown to everyone who can open this game.</p><button class="ghost" id="cl">Back to the course</button>`}
+async function fillNames(){if(!USR||!USR.profiles)return;const els=[...document.querySelectorAll('.nm')].filter(e=>e.dataset.id!==myId);if(!els.length)return;try{const ps=await USR.profiles(els.map(e=>e.dataset.id));els.forEach(e=>{const p=ps&&ps[e.dataset.id];e.textContent=(p&&p.name)||'Golfer'})}catch(e){}}
+function refreshBoard(){const rl=$('rankLine');if(boardOpen){$('card').innerHTML=boardHtml();const c=$('cl');if(c)c.onclick=()=>{boardOpen=false;closeModal()};fillNames()}else if(rl)rl.innerHTML=rankText()}
+$('tBoard').onclick=()=>{boardOpen=true;$('modal').classList.add('on');refreshBoard()};
+initBoard();
+setMode('daily');loadAssets();CROWD.init();LIVE.init();
+if(!store.get('rb_seen3')&&!G.done&&!G.holeDone)howTo();
+}
+</script>
+</body>
+</html>
